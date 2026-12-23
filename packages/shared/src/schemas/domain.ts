@@ -43,6 +43,7 @@ export const createActivityInputSchema = z
     weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
     dayOfMonth: z.number().int().min(1).max(31).nullable().optional(),
     color: z.string().trim().max(20).nullable().optional(),
+    resolutionIds: z.array(z.string().uuid()).optional(),
   })
   .refine(
     (data) => !data.endDate || data.endDate >= data.startDate,
@@ -63,7 +64,32 @@ export const updateActivityInputSchema = z.object({
   dayOfMonth: z.number().int().min(1).max(31).nullable().optional(),
   color: z.string().trim().max(20).nullable().optional(),
   status: activityStatusSchema.optional(),
+  resolutionIds: z.array(z.string().uuid()).optional(),
 });
+
+export const createResolutionInputSchema = z.object({
+  title: z.string().trim().min(1, 'Resolution title is required').max(120),
+  description: z.string().trim().max(500).nullable().optional(),
+  targetDate: isoDateSchema.nullable().optional(),
+  targetValue: z.number().positive('Target must be greater than 0').default(100),
+  targetUnit: z.string().trim().min(1).max(32).default('%'),
+  currentValue: z.number().min(0).default(0),
+  linkedActivityIds: z.array(z.string().uuid()).default([]),
+});
+
+export const updateResolutionInputSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().max(500).nullable().optional(),
+  targetDate: isoDateSchema.nullable().optional(),
+  targetValue: z.number().positive().optional(),
+  targetUnit: z.string().trim().min(1).max(32).optional(),
+  currentValue: z.number().min(0).optional(),
+  status: activityStatusSchema.optional(),
+  linkedActivityIds: z.array(z.string().uuid()).optional(),
+});
+
+export type CreateResolutionInput = z.infer<typeof createResolutionInputSchema>;
+export type UpdateResolutionInput = z.infer<typeof updateResolutionInputSchema>;
 
 export const recordProgressInputSchema = z.object({
   activityId: z.string().uuid(),

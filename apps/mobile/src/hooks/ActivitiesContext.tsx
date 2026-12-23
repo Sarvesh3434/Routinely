@@ -8,28 +8,41 @@ import React, {
 } from 'react';
 import {
   computePeriodProgress,
+  computeResolutionProgress,
+  indexLogsByActivity,
   isActivityScheduledOnDate,
   toLocalDateString,
   type ActivityLog,
+  type ActivityLogRevision,
   type ActivityStatus,
   type Category,
   type CreateActivityInput,
   type CreateCategoryInput,
+  type CreateResolutionInput,
   type PeriodProgress,
+  type ResolutionProgressSummary,
   type UpdateActivityInput,
+  type UpdateResolutionInput,
 } from '@routinely/shared';
 import {
   createActivity,
   createCategory,
+  createResolution,
   getDatabaseContext,
   listActivitiesWithSchedule,
   listCategories,
+  listLogRevisions,
   listLogsInRange,
+  listResolutionsWithLinks,
   recordActivityProgress,
+  setActivityResolutions,
   setActivityStatus,
   softDeleteActivity,
+  softDeleteResolution,
   updateActivity,
+  updateResolution,
   type ActivityWithSchedule,
+  type ResolutionWithLinks,
 } from '../database';
 import { generateUuid } from '../utils/id';
 import { useAppBootstrap } from './AppBootstrapContext';
@@ -39,6 +52,7 @@ interface ActivitiesContextValue {
   categories: Category[];
   activities: ActivityWithSchedule[];
   logs: ActivityLog[];
+  resolutions: ResolutionWithLinks[];
   refreshAll: () => Promise<void>;
   addCategory: (input: CreateCategoryInput) => Promise<Category>;
   addActivity: (input: CreateActivityInput) => Promise<ActivityWithSchedule>;
@@ -58,11 +72,25 @@ interface ActivitiesContextValue {
     note?: string | null;
     reason?: string | null;
   }) => Promise<ActivityLog>;
+  fetchLogRevisions: (activityLogId: string) => Promise<ActivityLogRevision[]>;
+  addResolution: (input: CreateResolutionInput) => Promise<ResolutionWithLinks>;
+  editResolution: (
+    resolutionId: string,
+    input: UpdateResolutionInput
+  ) => Promise<ResolutionWithLinks | null>;
+  removeResolution: (resolutionId: string) => Promise<void>;
   getProgressForActivity: (
     item: ActivityWithSchedule,
     anchorDateStr: string
   ) => PeriodProgress;
-  getScheduledForDate: (dateStr: string) => ActivityWithSchedule[];
+  getProgressForResolution: (
+    item: ResolutionWithLinks,
+    todayStr: string
+  ) => ResolutionProgressSummary;
+  getScheduledForDate: (
+    dateStr: string,
+    options?: { includePausedOrArchived?: boolean }
+  ) => ActivityWithSchedule[];
 }
 
 const ActivitiesContext = createContext<ActivitiesContextValue | null>(null);
@@ -77,23 +105,26 @@ export function ActivitiesProvider({
   const [categories, setCategories] = useState<Category[]>([]);
   const [activities, setActivities] = useState<ActivityWithSchedule[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [resolutions, setResolutions] = useState<ResolutionWithLinks[]>([]);
 
   const refreshAll = useCallback(async () => {
     if (!ready || !userId) return;
     const { db } = await getDatabaseContext();
     const now = new Date();
-    const yearStart = `${now.getFullYear() - 1}-01-01`;
+    const yearStart = `${now.getFullYear() - 2}-01-01`;
     const yearEnd = `${now.getFullYear() + 1}-12-31`;
 
-    const [cats, acts, loadedLogs] = await Promise.all([
+    const [cats, acts, loadedLogs, loadedResolutions] = await Promise.all([
       listCategories(db, userId),
       listActivitiesWithSchedule(db, userId),
       listLogsInRange(db, userId, yearStart, yearEnd),
+      listResolutionsWithLinks(db, userId),
     ]);
 
     setCategories(cats);
     setActivities(acts);
     setLogs(loadedLogs);
+    setResolutions(loadedResolutions);
     setLoading(false);
   }, [ready, userId]);
 
@@ -117,6 +148,15 @@ export function ActivitiesProvider({
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
       const created = await createActivity(db, userId, input, generateUuid);
+      if (input.resolutionIds && input.resolutionIds.length > 0) {
+        await setActivityResolutions(
+          db,
+          userId,
+          created.activity.id,
+          input.resolutionIds,
+          generateUuid
+        );
+      }
       await Promise.all([refreshAll(), refreshBootstrap()]);
       return created;
     },
@@ -135,6 +175,15 @@ export function ActivitiesProvider({
         generateUuid,
         toLocalDateString(new Date())
       );
+      if (updated && input.resolutionIds !== undefined) {
+        await setActivityResolutions(
+          db,
+          userId,
+          activityId,
+          input.resolutionIds,
+          generateUuid
+        );
+      }
       await Promise.all([refreshAll(), refreshBootstrap()]);
       return updated;
     },
@@ -178,18 +227,59 @@ export function ActivitiesProvider({
     [refreshAll, refreshBootstrap, userId]
   );
 
-  const logsByActivityId = useMemo(() => {
-    const map = new Map<string, ActivityLog[]>();
-    for (const log of logs) {
-      const existing = map.get(log.activityId);
-      if (existing) {
-        existing.push(log);
-      } else {
-        map.set(log.activityId, [log]);
-      }
-    }
-    return map;
-  }, [logs]);
+  const fetchLogRevisions = useCallback(
+    async (activityLogId: string): Promise<ActivityLogRevision[]> => {
+      if (!userId) return [];
+      const { db } = await getDatabaseContext();
+      return listLogRevisions(db, userId, activityLogId);
+    },
+    [userId]
+  );
+
+  const addResolution = useCallback(
+    async (input: CreateResolutionInput) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const created = await createResolution(db, userId, input, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      return created;
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const editResolution = useCallback(
+    async (resolutionId: string, input: UpdateResolutionInput) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const updated = await updateResolution(
+        db,
+        userId,
+        resolutionId,
+        input,
+        generateUuid
+      );
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      return updated;
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const removeResolution = useCallback(
+    async (resolutionId: string) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      await softDeleteResolution(db, userId, resolutionId, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const logsByActivityId = useMemo(() => indexLogsByActivity(logs), [logs]);
+
+  const activityById = useMemo(
+    () => new Map(activities.map((a) => [a.activity.id, a.activity])),
+    [activities]
+  );
 
   const getProgressForActivity = useCallback(
     (item: ActivityWithSchedule, anchorDateStr: string): PeriodProgress => {
@@ -203,10 +293,35 @@ export function ActivitiesProvider({
     [logsByActivityId]
   );
 
+  const getProgressForResolution = useCallback(
+    (
+      item: ResolutionWithLinks,
+      todayStr: string
+    ): ResolutionProgressSummary => {
+      const linked = item.links
+        .map((link) => {
+          const activity = activityById.get(link.activityId);
+          return activity ? { link, activity } : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      return computeResolutionProgress({
+        resolution: item.resolution,
+        linkedActivities: linked,
+        logsByActivity: logsByActivityId,
+        todayStr,
+      });
+    },
+    [activityById, logsByActivityId]
+  );
+
   const getScheduledForDate = useCallback(
-    (dateStr: string): ActivityWithSchedule[] => {
+    (
+      dateStr: string,
+      options?: { includePausedOrArchived?: boolean }
+    ): ActivityWithSchedule[] => {
       return activities.filter((item) =>
-        isActivityScheduledOnDate(item.activity, item.schedule, dateStr)
+        isActivityScheduledOnDate(item.activity, item.schedule, dateStr, options)
       );
     },
     [activities]
@@ -218,6 +333,7 @@ export function ActivitiesProvider({
       categories,
       activities,
       logs,
+      resolutions,
       refreshAll,
       addCategory,
       addActivity,
@@ -225,7 +341,12 @@ export function ActivitiesProvider({
       changeActivityStatus,
       removeActivity,
       logProgress,
+      fetchLogRevisions,
+      addResolution,
+      editResolution,
+      removeResolution,
       getProgressForActivity,
+      getProgressForResolution,
       getScheduledForDate,
     }),
     [
@@ -233,6 +354,7 @@ export function ActivitiesProvider({
       categories,
       activities,
       logs,
+      resolutions,
       refreshAll,
       addCategory,
       addActivity,
@@ -240,7 +362,12 @@ export function ActivitiesProvider({
       changeActivityStatus,
       removeActivity,
       logProgress,
+      fetchLogRevisions,
+      addResolution,
+      editResolution,
+      removeResolution,
       getProgressForActivity,
+      getProgressForResolution,
       getScheduledForDate,
     ]
   );

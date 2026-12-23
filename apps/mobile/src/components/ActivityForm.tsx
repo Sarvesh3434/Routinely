@@ -7,13 +7,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Plus, X } from 'lucide-react-native';
+import { Check, Plus, X } from 'lucide-react-native';
 import {
   createActivityInputSchema,
   toLocalDateString,
   type ActivityFrequency,
   type Category,
   type CreateActivityInput,
+  type Resolution,
   type TrackingType,
 } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
@@ -69,10 +70,12 @@ export interface ActivityFormValues {
   endDate: string;
   weekdays: number[];
   dayOfMonth: string;
+  resolutionIds: string[];
 }
 
 interface ActivityFormProps {
   categories: Category[];
+  resolutions?: Resolution[];
   initialValues?: Partial<ActivityFormValues>;
   submitLabel: string;
   onSubmit: (payload: CreateActivityInput) => Promise<void>;
@@ -82,6 +85,7 @@ interface ActivityFormProps {
 
 export function ActivityForm({
   categories,
+  resolutions = [],
   initialValues,
   submitLabel,
   onSubmit,
@@ -119,6 +123,9 @@ export function ActivityForm({
   );
   const [dayOfMonth, setDayOfMonth] = useState(
     initialValues?.dayOfMonth ?? ''
+  );
+  const [resolutionIds, setResolutionIds] = useState<string[]>(
+    initialValues?.resolutionIds ?? []
   );
 
   const [showNewCategory, setShowNewCategory] = useState(false);
@@ -191,6 +198,7 @@ export function ActivityForm({
           ? weekdays
           : [1, 2, 3, 4, 5, 6, 7],
       dayOfMonth: parsedDayOfMonth,
+      resolutionIds,
     };
 
     const parsed = createActivityInputSchema.safeParse(candidate);
@@ -621,6 +629,52 @@ export function ActivityForm({
           </View>
         </View>
       </Card>
+
+      {resolutions.length > 0 ? (
+        <Card>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            Optional Linked Resolutions
+          </Text>
+          <View style={[styles.chipWrap, { marginTop: spacing.sm }]}>
+            {resolutions.map((res) => {
+              const selected = resolutionIds.includes(res.id);
+              return (
+                <Pressable
+                  key={res.id}
+                  onPress={() =>
+                    setResolutionIds((prev) =>
+                      prev.includes(res.id)
+                        ? prev.filter((r) => r !== res.id)
+                        : [...prev, res.id]
+                    )
+                  }
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: selected
+                        ? colors.accentSoft
+                        : colors.surfaceSubtle,
+                      borderColor: selected
+                        ? colors.accent
+                        : colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  {selected ? <Check size={13} color={colors.accent} /> : null}
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: selected ? colors.accent : colors.textPrimary },
+                    ]}
+                  >
+                    {res.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Card>
+      ) : null}
 
       <View style={styles.footerActions}>
         <Pressable

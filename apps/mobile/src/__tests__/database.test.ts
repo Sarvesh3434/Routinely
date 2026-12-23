@@ -27,6 +27,13 @@ import {
   recordActivityProgress,
 } from '../database/logRepository';
 import {
+  createResolution,
+  listResolutionsWithLinks,
+  setActivityResolutions,
+  softDeleteResolution,
+  updateResolution,
+} from '../database/resolutionRepository';
+import {
   getUserProfile,
   getUserSettings,
   updateThemeMode,
@@ -540,6 +547,93 @@ test('sync outbox causal ordering, conflict resolution, and pulled dirty-row pro
     );
     assert.equal(cloudChosen?.activity.title, 'Read Java (Cloud Wins)');
     assert.equal(cloudChosen?.activity.syncStatus, 'synced');
+  } finally {
+    close();
+  }
+});
+
+test('resolutions CRUD, multi-activity linking, and soft deletion', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    const act1 = await createActivity(
+      executor,
+      userId,
+      {
+        title: 'Practice Java',
+        frequency: 'daily',
+        trackingType: 'duration',
+        targetValue: 60,
+        targetUnit: 'mins',
+        startDate: '2026-12-23',
+      },
+      nextId
+    );
+    const act2 = await createActivity(
+      executor,
+      userId,
+      {
+        title: 'Solve LeetCode',
+        frequency: 'weekly',
+        trackingType: 'count',
+        targetValue: 5,
+        targetUnit: 'problems',
+        startDate: '2026-12-23',
+      },
+      nextId
+    );
+
+    const res = await createResolution(
+      executor,
+      userId,
+      {
+        title: 'Learn Java',
+        targetValue: 5,
+        targetUnit: 'projects',
+        currentValue: 1,
+        linkedActivityIds: [act1.activity.id, act2.activity.id],
+      },
+      nextId
+    );
+    assert.equal(res.links.length, 2);
+
+    const updated = await updateResolution(
+      executor,
+      userId,
+      res.resolution.id,
+      {
+        currentValue: 3,
+        linkedActivityIds: [act1.activity.id],
+      },
+      nextId
+    );
+    assert.equal(updated?.resolution.currentValue, 3);
+    assert.equal(updated?.links.length, 1);
+
+    // Link act2 back via setActivityResolutions
+    await setActivityResolutions(
+      executor,
+      userId,
+      act2.activity.id,
+      [res.resolution.id],
+      nextId
+    );
+    const listed = await listResolutionsWithLinks(executor, userId);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].links.length, 2);
+
+    const deleted = await softDeleteResolution(
+      executor,
+      userId,
+      res.resolution.id,
+      nextId
+    );
+    assert.equal(deleted, true);
+    assert.equal((await listResolutionsWithLinks(executor, userId)).length, 0);
   } finally {
     close();
   }

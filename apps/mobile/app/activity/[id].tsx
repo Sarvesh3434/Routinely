@@ -9,11 +9,20 @@ import { typography, useTheme } from '../../src/theme';
 export default function EditActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
-  const { activities, categories, editActivity, addCategory } = useActivities();
+  const { activities, categories, resolutions, editActivity, addCategory } =
+    useActivities();
 
   const targetItem = useMemo(
     () => activities.find((item) => item.activity.id === id) ?? null,
     [activities, id]
+  );
+
+  const linkedResolutionIds = useMemo(
+    () =>
+      resolutions
+        .filter((r) => r.links.some((l) => l.activityId === id))
+        .map((r) => r.resolution.id),
+    [id, resolutions]
   );
 
   if (!targetItem) {
@@ -46,6 +55,7 @@ export default function EditActivityScreen() {
     >
       <ActivityForm
         categories={categories}
+        resolutions={resolutions.map((r) => r.resolution)}
         submitLabel="Save Changes"
         initialValues={{
           title: activity.title,
@@ -59,6 +69,7 @@ export default function EditActivityScreen() {
           endDate: activity.endDate ?? '',
           weekdays: schedule?.weekdays ?? [1, 2, 3, 4, 5, 6, 7],
           dayOfMonth: schedule?.dayOfMonth ? String(schedule.dayOfMonth) : '',
+          resolutionIds: linkedResolutionIds,
         }}
         onCreateCategory={(name, color) =>
           addCategory({ name, color, icon: 'tag' })

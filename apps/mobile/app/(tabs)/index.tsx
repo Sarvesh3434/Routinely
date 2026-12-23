@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Flame, Plus, PlusCircle } from 'lucide-react-native';
+import { Flame, Plus, PlusCircle, Target } from 'lucide-react-native';
 import {
   addDays,
   calculateStreaks,
@@ -35,6 +35,7 @@ export default function HomeScreen() {
     activities,
     categories,
     logs,
+    resolutions,
     getScheduledForDate,
     getProgressForActivity,
     logProgress,
@@ -259,6 +260,31 @@ export default function HomeScreen() {
         canGoNextWeek={canGoNextWeek}
       />
 
+      <Pressable onPress={() => router.push('/resolutions')}>
+        <Card>
+          <View style={styles.resolutionsRow}>
+            <View style={styles.resolutionsLeft}>
+              <Target size={18} color={colors.accent} />
+              <View>
+                <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+                  Resolutions & Long-Term Goals
+                </Text>
+                <Text
+                  style={[typography.caption, { color: colors.textSecondary }]}
+                >
+                  {resolutions.length === 0
+                    ? 'Set milestones & link habits'
+                    : `${resolutions.length} active resolution${resolutions.length === 1 ? '' : 's'}`}
+                </Text>
+              </View>
+            </View>
+            <Text style={[typography.caption, { color: colors.accent }]}>
+              Manage →
+            </Text>
+          </View>
+        </Card>
+      </Pressable>
+
       <View style={styles.sectionHeader}>
         <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
           {selectedListTitle}
@@ -394,6 +420,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  resolutionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  resolutionsLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    flex: 1,
   },
   quickAddBtn: {
     flexDirection: 'row',

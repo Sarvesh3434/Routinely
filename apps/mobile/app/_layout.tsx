@@ -83,6 +83,28 @@ function RootNavigator() {
                 presentation: 'modal',
               }}
             />
+            <Stack.Screen
+              name="resolutions/index"
+              options={{
+                headerShown: true,
+                title: 'Resolutions',
+              }}
+            />
+            <Stack.Screen
+              name="resolutions/new"
+              options={{
+                headerShown: true,
+                title: 'New Resolution',
+                presentation: 'modal',
+              }}
+            />
+            <Stack.Screen
+              name="resolutions/[id]"
+              options={{
+                headerShown: true,
+                title: 'Edit Resolution',
+              }}
+            />
           </Stack>
         </SyncProvider>
       </ActivitiesProvider>

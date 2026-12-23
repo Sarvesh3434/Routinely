@@ -36,6 +36,14 @@ export {
   recordActivityProgress,
 } from './logRepository';
 export { enqueueSyncOperation } from './outbox';
+export {
+  createResolution,
+  listResolutionsWithLinks,
+  setActivityResolutions,
+  softDeleteResolution,
+  updateResolution,
+  type ResolutionWithLinks,
+} from './resolutionRepository';
 export { INITIAL_PRAGMAS, MIGRATIONS, type Migration } from './schema';
 export {
   getUserProfile,

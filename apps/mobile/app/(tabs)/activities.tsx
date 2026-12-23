@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { CheckSquare, Plus } from 'lucide-react-native';
+import { CheckSquare, Plus, Target } from 'lucide-react-native';
 import { toLocalDateString, type ActivityStatus } from '@routinely/shared';
 import {
   ActivityCard,
@@ -105,15 +105,32 @@ export default function ActivitiesScreen() {
             {activities.length} total offline habits & routines
           </Text>
         </View>
-        <Pressable
-          onPress={() => router.push('/activity/new')}
-          style={[styles.newBtn, { backgroundColor: colors.accent }]}
-        >
-          <Plus size={18} color={colors.accentText} />
-          <Text style={[typography.caption, { color: colors.accentText }]}>
-            New
-          </Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => router.push('/resolutions')}
+            style={[
+              styles.resBtn,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <Target size={16} color={colors.accent} />
+            <Text style={[typography.caption, { color: colors.textPrimary }]}>
+              Goals
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/activity/new')}
+            style={[styles.newBtn, { backgroundColor: colors.accent }]}
+          >
+            <Plus size={18} color={colors.accentText} />
+            <Text style={[typography.caption, { color: colors.accentText }]}>
+              New
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       <View
@@ -300,6 +317,20 @@ const styles = StyleSheet.create({
   headerText: {
     flex: 1,
     gap: 2,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  resBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 1,
+    borderRadius: radius.full,
+    borderWidth: 1,
   },
   newBtn: {
     flexDirection: 'row',

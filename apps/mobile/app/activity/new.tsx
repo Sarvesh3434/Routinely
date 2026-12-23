@@ -7,7 +7,7 @@ import { useTheme } from '../../src/theme';
 
 export default function NewActivityScreen() {
   const { colors } = useTheme();
-  const { categories, addActivity, addCategory } = useActivities();
+  const { categories, resolutions, addActivity, addCategory } = useActivities();
 
   return (
     <SafeAreaView
@@ -16,6 +16,7 @@ export default function NewActivityScreen() {
     >
       <ActivityForm
         categories={categories}
+        resolutions={resolutions.map((r) => r.resolution)}
         submitLabel="Create Activity"
         onCreateCategory={(name, color) =>
           addCategory({ name, color, icon: 'tag' })
