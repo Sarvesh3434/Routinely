@@ -1,13 +1,22 @@
-import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Flame, PlusCircle } from 'lucide-react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Flame, Plus, PlusCircle } from 'lucide-react-native';
 import {
   getMondayWeekDates,
   parseLocalDate,
   resolveHeatmapCellState,
   toLocalDateString,
+  type HeatmapCellState,
 } from '@routinely/shared';
-import { Card, ScreenContainer } from '../../src/components';
+import {
+  ActivityCard,
+  Card,
+  ProgressLogModal,
+  ScreenContainer,
+} from '../../src/components';
+import type { ActivityWithSchedule } from '../../src/database';
+import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -20,6 +29,13 @@ function getGreeting(hour: number): string {
 
 export default function HomeScreen() {
   const { colors } = useTheme();
+  const {
+    categories,
+    getScheduledForDate,
+    getProgressForActivity,
+    logProgress,
+  } = useActivities();
+  const [modalItem, setModalItem] = useState<ActivityWithSchedule | null>(null);
 
   const { greeting, formattedDate, todayStr, weekDates } = useMemo(() => {
     const now = new Date();
@@ -35,6 +51,75 @@ export default function HomeScreen() {
       weekDates: getMondayWeekDates(now),
     };
   }, []);
+
+  const categoryById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
+
+  const todayItems = useMemo(
+    () => getScheduledForDate(todayStr),
+    [getScheduledForDate, todayStr]
+  );
+
+  const todaySummary = useMemo(() => {
+    if (todayItems.length === 0) {
+      return { completed: 0, pending: 0, scheduled: 0, percentage: 0 };
+    }
+    let ratioSum = 0;
+    let completed = 0;
+    for (const item of todayItems) {
+      const p = getProgressForActivity(item, todayStr);
+      ratioSum += p.ratio;
+      if (p.isCompleted) completed += 1;
+    }
+    return {
+      completed,
+      pending: todayItems.length - completed,
+      scheduled: todayItems.length,
+      percentage: Math.round((ratioSum / todayItems.length) * 100),
+    };
+  }, [getProgressForActivity, todayItems, todayStr]);
+
+  const heatmapColorForState = (state: HeatmapCellState): string => {
+    switch (state) {
+      case 'future':
+        return colors.heatmap.future;
+      case 'unscheduled':
+        return colors.heatmap.unscheduled;
+      case 'level_0':
+        return colors.heatmap.level0;
+      case 'level_1':
+        return colors.heatmap.level1;
+      case 'level_2':
+        return colors.heatmap.level2;
+      case 'level_3':
+        return colors.heatmap.level3;
+      case 'level_4':
+        return colors.heatmap.level4;
+    }
+  };
+
+  const handleQuickToggleOrIncrement = async (item: ActivityWithSchedule) => {
+    const progress = getProgressForActivity(item, todayStr);
+    if (item.activity.trackingType === 'checkbox') {
+      await logProgress({
+        activityId: item.activity.id,
+        logDate: todayStr,
+        value: progress.todayValue >= 1 ? 0 : 1,
+      });
+    } else {
+      await logProgress({
+        activityId: item.activity.id,
+        logDate: todayStr,
+        value: Number((progress.todayValue + 1).toFixed(2)),
+      });
+    }
+  };
+
+  const modalProgress = modalItem
+    ? getProgressForActivity(modalItem, todayStr)
+    : null;
 
   return (
     <ScreenContainer>
@@ -68,7 +153,9 @@ export default function HomeScreen() {
           <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
             Today&apos;s Progress
           </Text>
-          <Text style={[typography.titleSm, { color: colors.accent }]}>0%</Text>
+          <Text style={[typography.titleSm, { color: colors.accent }]}>
+            {todaySummary.percentage}%
+          </Text>
         </View>
         <View
           style={[
@@ -79,14 +166,17 @@ export default function HomeScreen() {
           <View
             style={[
               styles.progressFill,
-              { backgroundColor: colors.accent, width: '0%' },
+              {
+                backgroundColor: colors.accent,
+                width: `${todaySummary.percentage}%`,
+              },
             ]}
           />
         </View>
         <View style={styles.statsRow}>
           <View style={styles.statItem}>
             <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
-              0
+              {todaySummary.completed}
             </Text>
             <Text style={[typography.caption, { color: colors.textSecondary }]}>
               Completed
@@ -94,7 +184,7 @@ export default function HomeScreen() {
           </View>
           <View style={styles.statItem}>
             <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
-              0
+              {todaySummary.pending}
             </Text>
             <Text style={[typography.caption, { color: colors.textSecondary }]}>
               Pending
@@ -102,7 +192,7 @@ export default function HomeScreen() {
           </View>
           <View style={styles.statItem}>
             <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
-              0
+              {todaySummary.scheduled}
             </Text>
             <Text style={[typography.caption, { color: colors.textSecondary }]}>
               Scheduled
@@ -124,16 +214,24 @@ export default function HomeScreen() {
           {weekDates.map((dateStr, index) => {
             const isToday = dateStr === todayStr;
             const dayNum = parseLocalDate(dateStr).getDate();
+            const dayItems = getScheduledForDate(dateStr);
+            const ratio =
+              dayItems.length > 0
+                ? dayItems.reduce(
+                    (acc, item) =>
+                      acc + getProgressForActivity(item, dateStr).ratio,
+                    0
+                  ) / dayItems.length
+                : 0;
+
             const state = resolveHeatmapCellState({
               date: dateStr,
               today: todayStr,
-              scheduledCount: 0,
-              completionRatio: 0,
+              scheduledCount: dayItems.length,
+              completionRatio: ratio,
             });
-            const cellColor =
-              state === 'future'
-                ? colors.heatmap.future
-                : colors.heatmap.unscheduled;
+            const cellColor = heatmapColorForState(state);
+            const onDarkCell = state === 'level_3' || state === 'level_4';
 
             return (
               <View key={dateStr} style={styles.dayColumn}>
@@ -161,7 +259,11 @@ export default function HomeScreen() {
                     style={[
                       typography.caption,
                       {
-                        color: isToday ? colors.accent : colors.textSecondary,
+                        color: onDarkCell
+                          ? '#FFFFFF'
+                          : isToday
+                            ? colors.accent
+                            : colors.textSecondary,
                         fontWeight: isToday ? '700' : '500',
                       },
                     ]}
@@ -175,24 +277,80 @@ export default function HomeScreen() {
         </View>
       </Card>
 
-      <Card>
-        <View style={styles.emptyState}>
-          <PlusCircle size={28} color={colors.accent} />
-          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-            Ready for Phase 2
+      <View style={styles.sectionHeader}>
+        <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+          Today&apos;s Activities
+        </Text>
+        <Pressable
+          onPress={() => router.push('/activity/new')}
+          style={[styles.quickAddBtn, { backgroundColor: colors.accentSoft }]}
+        >
+          <Plus size={15} color={colors.accent} />
+          <Text style={[typography.caption, { color: colors.accent }]}>
+            Quick Add
           </Text>
-          <Text
-            style={[
-              typography.body,
-              styles.emptyDescription,
-              { color: colors.textSecondary },
-            ]}
+        </Pressable>
+      </View>
+
+      {todayItems.length === 0 ? (
+        <Card>
+          <Pressable
+            onPress={() => router.push('/activity/new')}
+            style={styles.emptyState}
           >
-            Your offline SQLite workspace is initialized. Activity creation,
-            scheduling, and daily tracking arrive next in Phase 2.
-          </Text>
+            <PlusCircle size={28} color={colors.accent} />
+            <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+              Add your first activity
+            </Text>
+            <Text
+              style={[
+                typography.body,
+                styles.emptyDescription,
+                { color: colors.textSecondary },
+              ]}
+            >
+              Tap here to create a daily, weekly, monthly, or yearly habit and
+              start tracking offline.
+            </Text>
+          </Pressable>
+        </Card>
+      ) : (
+        <View style={styles.listGap}>
+          {todayItems.map((item) => (
+            <ActivityCard
+              key={item.activity.id}
+              activity={item.activity}
+              category={
+                item.activity.categoryId
+                  ? (categoryById.get(item.activity.categoryId) ?? null)
+                  : null
+              }
+              progress={getProgressForActivity(item, todayStr)}
+              onQuickToggleOrIncrement={() =>
+                void handleQuickToggleOrIncrement(item)
+              }
+              onOpenLogModal={() => setModalItem(item)}
+            />
+          ))}
         </View>
-      </Card>
+      )}
+
+      <ProgressLogModal
+        visible={modalItem !== null}
+        activity={modalItem?.activity ?? null}
+        progress={modalProgress}
+        logDate={todayStr}
+        onClose={() => setModalItem(null)}
+        onSave={async (value, note) => {
+          if (!modalItem) return;
+          await logProgress({
+            activityId: modalItem.activity.id,
+            logDate: todayStr,
+            value,
+            note,
+          });
+        }}
+      />
     </ScreenContainer>
   );
 }
@@ -258,6 +416,22 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  quickAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.full,
+  },
+  listGap: {
+    gap: spacing.md,
   },
   emptyState: {
     alignItems: 'center',

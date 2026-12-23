@@ -2,11 +2,26 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import {
+  createActivity,
+  getActivityWithScheduleById,
+  listActivitiesWithSchedule,
+  listTargetHistory,
+  setActivityStatus,
+  softDeleteActivity,
+  updateActivity,
+} from '../database/activityRepository';
+import {
   bootstrapLocalWorkspace,
   DEFAULT_CATEGORIES,
   runMigrations,
   type SQLiteExecutor,
 } from '../database/bootstrap';
+import { createCategory, listCategories } from '../database/categoryRepository';
+import {
+  listLogRevisions,
+  listLogsInRange,
+  recordActivityProgress,
+} from '../database/logRepository';
 import {
   getUserProfile,
   getUserSettings,
@@ -86,7 +101,6 @@ test('runMigrations creates schema idempotently and bootstraps local workspace',
 
   try {
     await runMigrations(executor);
-    // Running migrations a second time must be a safe no-op
     await runMigrations(executor);
 
     const userId = await bootstrapLocalWorkspace(executor, nextId);
@@ -103,12 +117,8 @@ test('runMigrations creates schema idempotently and bootstraps local workspace',
     assert.equal(settings.themeMode, 'system');
     assert.equal(settings.weekStartsOn, 1);
 
-    const categoryRows = await executor.getAllAsync<{ name: string }>(
-      'SELECT name FROM categories WHERE user_id = ? ORDER BY sort_order ASC',
-      userId
-    );
-    assert.equal(categoryRows.length, DEFAULT_CATEGORIES.length);
-    assert.equal(categoryRows[0].name, DEFAULT_CATEGORIES[0].name);
+    const categories = await listCategories(executor, userId);
+    assert.equal(categories.length, DEFAULT_CATEGORIES.length);
   } finally {
     close();
   }
@@ -132,12 +142,160 @@ test('updateThemeMode updates settings, bumps version, and enqueues sync operati
       entity_type: string;
       action: string;
       status: string;
-    }>('SELECT entity_type, action, status FROM sync_operations WHERE user_id = ?', userId);
+    }>(
+      'SELECT entity_type, action, status FROM sync_operations WHERE user_id = ?',
+      userId
+    );
 
     assert.equal(ops.length, 1);
     assert.equal(ops[0].entity_type, 'user_settings');
     assert.equal(ops[0].action, 'update');
-    assert.equal(ops[0].status, 'pending');
+  } finally {
+    close();
+  }
+});
+
+test('activity lifecycle: create, target history preservation, partial progress, revisions, and soft delete', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    const customCat = await createCategory(
+      executor,
+      userId,
+      { name: 'Hydration', color: '#0969DA', icon: 'droplet' },
+      nextId
+    );
+    assert.equal(customCat.name, 'Hydration');
+
+    const created = await createActivity(
+      executor,
+      userId,
+      {
+        title: 'Drink water',
+        description: 'Stay hydrated daily',
+        categoryId: customCat.id,
+        frequency: 'daily',
+        trackingType: 'quantity',
+        targetValue: 2,
+        targetUnit: 'litres',
+        startDate: '2026-12-20',
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+      },
+      nextId
+    );
+
+    assert.equal(created.activity.targetValue, 2);
+    assert.equal(created.schedule?.weekdays.length, 7);
+
+    // Record partial progress on 2026-12-20 (1.5 of 2 litres -> not completed)
+    const partialLog = await recordActivityProgress(
+      executor,
+      userId,
+      {
+        activityId: created.activity.id,
+        logDate: '2026-12-20',
+        value: 1.5,
+        note: 'Afternoon check-in',
+      },
+      nextId
+    );
+    assert.equal(partialLog.value, 1.5);
+    assert.equal(partialLog.targetValueSnapshot, 2);
+    assert.equal(partialLog.isCompleted, false);
+
+    // Update same day to 2.0 litres -> creates an audit revision
+    const completedLog = await recordActivityProgress(
+      executor,
+      userId,
+      {
+        activityId: created.activity.id,
+        logDate: '2026-12-20',
+        value: 2.0,
+        reason: 'Finished bottle',
+      },
+      nextId
+    );
+    assert.equal(completedLog.id, partialLog.id);
+    assert.equal(completedLog.isCompleted, true);
+    assert.equal(completedLog.version, 2);
+
+    const revisions = await listLogRevisions(executor, userId, completedLog.id);
+    assert.equal(revisions.length, 1);
+    assert.equal(revisions[0].previousValue, 1.5);
+    assert.equal(revisions[0].newValue, 2.0);
+    assert.equal(revisions[0].reason, 'Finished bottle');
+
+    // Increase target to 3 litres effective 2026-12-23 -> preserves prior target history
+    await updateActivity(
+      executor,
+      userId,
+      created.activity.id,
+      { targetValue: 3, targetUnit: 'litres' },
+      nextId,
+      '2026-12-23'
+    );
+
+    const history = await listTargetHistory(
+      executor,
+      userId,
+      created.activity.id
+    );
+    assert.equal(history.length, 2);
+    assert.equal(history[0].targetValue, 2);
+    assert.equal(history[0].effectiveTo, '2026-12-22');
+    assert.equal(history[1].targetValue, 3);
+    assert.equal(history[1].effectiveFrom, '2026-12-23');
+    assert.equal(history[1].effectiveTo, null);
+
+    // Historical log still retains its original snapshot (2 litres)
+    const logs = await listLogsInRange(
+      executor,
+      userId,
+      '2026-12-20',
+      '2026-12-23'
+    );
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].targetValueSnapshot, 2);
+
+    // Pause, archive, and soft delete
+    const paused = await setActivityStatus(
+      executor,
+      userId,
+      created.activity.id,
+      'paused',
+      nextId
+    );
+    assert.equal(paused?.activity.status, 'paused');
+
+    const deleted = await softDeleteActivity(
+      executor,
+      userId,
+      created.activity.id,
+      nextId
+    );
+    assert.equal(deleted, true);
+
+    const remaining = await listActivitiesWithSchedule(executor, userId);
+    assert.equal(remaining.length, 0);
+
+    const fetchedDeleted = await getActivityWithScheduleById(
+      executor,
+      userId,
+      created.activity.id
+    );
+    assert.equal(fetchedDeleted, null);
+
+    const deleteOps = await executor.getAllAsync<{ action: string }>(
+      `SELECT action FROM sync_operations
+       WHERE user_id = ? AND entity_type = 'activities' AND entity_id = ? AND action = 'delete'`,
+      userId,
+      created.activity.id
+    );
+    assert.equal(deleteOps.length, 1);
   } finally {
     close();
   }

@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ActivitiesProvider } from '../src/hooks/ActivitiesContext';
 import {
   AppBootstrapProvider,
   useAppBootstrap,
@@ -44,12 +45,34 @@ function RootNavigator() {
   }
 
   return (
-    <>
+    <ActivitiesProvider>
       <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.textPrimary,
+          headerShadowVisible: false,
+        }}
+      >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="activity/new"
+          options={{
+            headerShown: true,
+            title: 'New Activity',
+            presentation: 'modal',
+          }}
+        />
+        <Stack.Screen
+          name="activity/[id]"
+          options={{
+            headerShown: true,
+            title: 'Edit Activity',
+          }}
+        />
       </Stack>
-    </>
+    </ActivitiesProvider>
   );
 }
 

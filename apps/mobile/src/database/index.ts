@@ -1,11 +1,32 @@
 export {
+  createActivity,
+  getActivityWithScheduleById,
+  listActivitiesWithSchedule,
+  listTargetHistory,
+  setActivityStatus,
+  softDeleteActivity,
+  updateActivity,
+  type ActivityWithSchedule,
+} from './activityRepository';
+export {
   bootstrapLocalWorkspace,
   DEFAULT_CATEGORIES,
   runMigrations,
   type DefaultCategorySeed,
   type SQLiteExecutor,
 } from './bootstrap';
+export {
+  createCategory,
+  listCategories,
+  softDeleteCategory,
+} from './categoryRepository';
 export { getActiveUserId, getDatabase, getDatabaseContext } from './client';
+export {
+  listLogRevisions,
+  listLogsInRange,
+  recordActivityProgress,
+} from './logRepository';
+export { enqueueSyncOperation } from './outbox';
 export { INITIAL_PRAGMAS, MIGRATIONS, type Migration } from './schema';
 export {
   getUserProfile,
