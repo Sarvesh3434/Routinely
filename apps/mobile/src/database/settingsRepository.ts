@@ -1,5 +1,6 @@
 import type { ThemeMode, UserProfile, UserSettings } from '@routinely/shared';
 import type { SQLiteExecutor } from './bootstrap';
+import { enqueueSyncOperation } from './outbox';
 
 interface UserRow {
   id: string;
@@ -110,20 +111,31 @@ export async function updateThemeMode(
       userId
     );
 
-    await db.runAsync(
-      `INSERT INTO sync_operations (
-        id, user_id, entity_type, entity_id, action, payload_json,
-        idempotency_key, retry_count, last_error, status, created_at, updated_at
-      ) VALUES (?, ?, 'user_settings', ?, 'update', ?, ?, 0, NULL, 'pending', ?, ?)`,
-      generateId(),
+    await enqueueSyncOperation(db, {
       userId,
-      current.id,
-      JSON.stringify(updatedPayload),
-      generateId(),
+      entityType: 'user_settings',
+      entityId: current.id,
+      action: 'update',
+      payload: updatedPayload,
       now,
-      now
-    );
+      generateId,
+    });
   });
 
   return updatedPayload;
+}
+
+export async function updateDisplayName(
+  db: SQLiteExecutor,
+  userId: string,
+  displayName: string
+): Promise<void> {
+  const trimmed = displayName.trim();
+  if (!trimmed) return;
+  await db.runAsync(
+    `UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?`,
+    trimmed,
+    new Date().toISOString(),
+    userId
+  );
 }

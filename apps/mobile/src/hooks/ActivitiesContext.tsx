@@ -18,32 +18,45 @@ import {
   type Category,
   type CreateActivityInput,
   type CreateCategoryInput,
+  type CreateNotificationRuleInput,
   type CreateResolutionInput,
+  type NotificationRule,
   type PeriodProgress,
   type ResolutionProgressSummary,
   type UpdateActivityInput,
+  type UpdateNotificationRuleInput,
   type UpdateResolutionInput,
 } from '@routinely/shared';
 import {
   createActivity,
   createCategory,
+  createNotificationRule,
   createResolution,
   getDatabaseContext,
   listActivitiesWithSchedule,
   listCategories,
   listLogRevisions,
   listLogsInRange,
+  listNotificationRules,
   listResolutionsWithLinks,
   recordActivityProgress,
   setActivityResolutions,
   setActivityStatus,
+  setLocalNotificationIds,
   softDeleteActivity,
+  softDeleteNotificationRule,
   softDeleteResolution,
   updateActivity,
+  updateNotificationRule,
   updateResolution,
   type ActivityWithSchedule,
   type ResolutionWithLinks,
 } from '../database';
+import {
+  cancelLocalReminder,
+  configureForegroundNotifications,
+  scheduleLocalReminder,
+} from '../services/notificationService';
 import { generateUuid } from '../utils/id';
 import { useAppBootstrap } from './AppBootstrapContext';
 
@@ -53,6 +66,7 @@ interface ActivitiesContextValue {
   activities: ActivityWithSchedule[];
   logs: ActivityLog[];
   resolutions: ResolutionWithLinks[];
+  reminders: NotificationRule[];
   refreshAll: () => Promise<void>;
   addCategory: (input: CreateCategoryInput) => Promise<Category>;
   addActivity: (input: CreateActivityInput) => Promise<ActivityWithSchedule>;
@@ -79,6 +93,12 @@ interface ActivitiesContextValue {
     input: UpdateResolutionInput
   ) => Promise<ResolutionWithLinks | null>;
   removeResolution: (resolutionId: string) => Promise<void>;
+  addReminder: (input: CreateNotificationRuleInput) => Promise<NotificationRule>;
+  editReminder: (
+    ruleId: string,
+    input: UpdateNotificationRuleInput
+  ) => Promise<NotificationRule | null>;
+  removeReminder: (ruleId: string) => Promise<void>;
   getProgressForActivity: (
     item: ActivityWithSchedule,
     anchorDateStr: string
@@ -106,6 +126,11 @@ export function ActivitiesProvider({
   const [activities, setActivities] = useState<ActivityWithSchedule[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [resolutions, setResolutions] = useState<ResolutionWithLinks[]>([]);
+  const [reminders, setReminders] = useState<NotificationRule[]>([]);
+
+  useEffect(() => {
+    configureForegroundNotifications();
+  }, []);
 
   const refreshAll = useCallback(async () => {
     if (!ready || !userId) return;
@@ -114,17 +139,20 @@ export function ActivitiesProvider({
     const yearStart = `${now.getFullYear() - 2}-01-01`;
     const yearEnd = `${now.getFullYear() + 1}-12-31`;
 
-    const [cats, acts, loadedLogs, loadedResolutions] = await Promise.all([
-      listCategories(db, userId),
-      listActivitiesWithSchedule(db, userId),
-      listLogsInRange(db, userId, yearStart, yearEnd),
-      listResolutionsWithLinks(db, userId),
-    ]);
+    const [cats, acts, loadedLogs, loadedResolutions, loadedReminders] =
+      await Promise.all([
+        listCategories(db, userId),
+        listActivitiesWithSchedule(db, userId),
+        listLogsInRange(db, userId, yearStart, yearEnd),
+        listResolutionsWithLinks(db, userId),
+        listNotificationRules(db, userId),
+      ]);
 
     setCategories(cats);
     setActivities(acts);
     setLogs(loadedLogs);
     setResolutions(loadedResolutions);
+    setReminders(loadedReminders);
     setLoading(false);
   }, [ready, userId]);
 
@@ -274,6 +302,65 @@ export function ActivitiesProvider({
     [refreshAll, refreshBootstrap, userId]
   );
 
+  const addReminder = useCallback(
+    async (input: CreateNotificationRuleInput) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const created = await createNotificationRule(
+        db,
+        userId,
+        input,
+        generateUuid
+      );
+      const localId = await scheduleLocalReminder(created);
+      if (localId) {
+        await setLocalNotificationIds(db, userId, created.id, localId);
+      }
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      return { ...created, localNotificationId: localId };
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const editReminder = useCallback(
+    async (ruleId: string, input: UpdateNotificationRuleInput) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const updated = await updateNotificationRule(
+        db,
+        userId,
+        ruleId,
+        input,
+        generateUuid
+      );
+      if (updated) {
+        const localId = await scheduleLocalReminder(updated);
+        await setLocalNotificationIds(db, userId, updated.id, localId);
+      }
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      return updated;
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const removeReminder = useCallback(
+    async (ruleId: string) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const deleted = await softDeleteNotificationRule(
+        db,
+        userId,
+        ruleId,
+        generateUuid
+      );
+      if (deleted) {
+        await cancelLocalReminder(deleted.localNotificationId);
+      }
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
   const logsByActivityId = useMemo(() => indexLogsByActivity(logs), [logs]);
 
   const activityById = useMemo(
@@ -334,6 +421,7 @@ export function ActivitiesProvider({
       activities,
       logs,
       resolutions,
+      reminders,
       refreshAll,
       addCategory,
       addActivity,
@@ -345,6 +433,9 @@ export function ActivitiesProvider({
       addResolution,
       editResolution,
       removeResolution,
+      addReminder,
+      editReminder,
+      removeReminder,
       getProgressForActivity,
       getProgressForResolution,
       getScheduledForDate,
@@ -355,6 +446,7 @@ export function ActivitiesProvider({
       activities,
       logs,
       resolutions,
+      reminders,
       refreshAll,
       addCategory,
       addActivity,
@@ -366,6 +458,9 @@ export function ActivitiesProvider({
       addResolution,
       editResolution,
       removeResolution,
+      addReminder,
+      editReminder,
+      removeReminder,
       getProgressForActivity,
       getProgressForResolution,
       getScheduledForDate,

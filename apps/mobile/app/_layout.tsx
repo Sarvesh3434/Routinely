@@ -105,6 +105,13 @@ function RootNavigator() {
                 title: 'Edit Resolution',
               }}
             />
+            <Stack.Screen
+              name="reminders"
+              options={{
+                headerShown: true,
+                title: 'Reminders',
+              }}
+            />
           </Stack>
         </SyncProvider>
       </ActivitiesProvider>

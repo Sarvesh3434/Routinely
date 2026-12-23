@@ -11,6 +11,7 @@ import {
   getDatabaseContext,
   getUserProfile,
   getUserSettings,
+  updateDisplayName,
   updateThemeMode,
 } from '../database';
 import { generateUuid } from '../utils/id';
@@ -25,6 +26,7 @@ export interface AppBootstrapContextValue {
   pendingSyncCount: number;
   refresh: () => Promise<void>;
   persistThemeMode: (mode: ThemeMode) => Promise<void>;
+  saveDisplayName: (name: string) => Promise<void>;
 }
 
 const AppBootstrapContext = createContext<AppBootstrapContextValue | null>(
@@ -97,6 +99,16 @@ export function AppBootstrapProvider({
     [pendingSyncCount, userId]
   );
 
+  const saveDisplayName = useCallback(
+    async (name: string) => {
+      if (!userId) return;
+      const { db } = await getDatabaseContext();
+      await updateDisplayName(db, userId, name);
+      await refresh();
+    },
+    [refresh, userId]
+  );
+
   const value = useMemo<AppBootstrapContextValue>(
     () => ({
       ready,
@@ -108,6 +120,7 @@ export function AppBootstrapProvider({
       pendingSyncCount,
       refresh,
       persistThemeMode,
+      saveDisplayName,
     }),
     [
       ready,
@@ -119,6 +132,7 @@ export function AppBootstrapProvider({
       pendingSyncCount,
       refresh,
       persistThemeMode,
+      saveDisplayName,
     ]
   );
 

@@ -1,10 +1,12 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import {
   AlertTriangle,
+  Bell,
   Cloud,
   Database,
+  Download,
   LogOut,
   Moon,
   RefreshCw,
@@ -16,10 +18,16 @@ import {
 } from 'lucide-react-native';
 import type { ThemeMode } from '@routinely/shared';
 import { Card, ScreenContainer } from '../../src/components';
+import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { useAppBootstrap } from '../../src/hooks/AppBootstrapContext';
 import { useAuth } from '../../src/hooks/AuthContext';
 import { useSync } from '../../src/hooks/SyncContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
+import {
+  buildExportJson,
+  buildLogsCsv,
+  exportAndShareTextFile,
+} from '../../src/utils/exportData';
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: typeof Sun }[] = [
   { value: 'system', label: 'System', Icon: Smartphone },
@@ -29,9 +37,17 @@ const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: typeof Sun }[] = [
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
-  const { profile, pendingSyncCount, categoryCount, persistThemeMode } =
-    useAppBootstrap();
+  const {
+    userId,
+    profile,
+    pendingSyncCount,
+    categoryCount,
+    persistThemeMode,
+    saveDisplayName,
+  } = useAppBootstrap();
   const { hasSessionTokens, signOut } = useAuth();
+  const { activities, categories, logs, resolutions, reminders } =
+    useActivities();
   const {
     isOnline,
     isSyncing,
@@ -43,12 +59,68 @@ export default function SettingsScreen() {
     useServerConflict,
   } = useSync();
 
+  const [displayNameDraft, setDisplayNameDraft] = useState(
+    profile?.displayName ?? ''
+  );
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    setDisplayNameDraft(profile?.displayName ?? '');
+  }, [profile?.displayName]);
+
   const handleSelectTheme = async (nextMode: ThemeMode) => {
     setMode(nextMode);
     await persistThemeMode(nextMode);
   };
 
+  const handleSaveName = async () => {
+    const trimmed = displayNameDraft.trim();
+    if (!trimmed) return;
+    await saveDisplayName(trimmed);
+    Alert.alert('Saved', 'Display name updated locally.');
+  };
+
+  const handleExport = async (format: 'json' | 'csv') => {
+    if (!userId) return;
+    setExporting(true);
+    try {
+      const dateTag = new Date().toISOString().slice(0, 10);
+      if (format === 'json') {
+        const content = buildExportJson({
+          userId,
+          categories,
+          activities: activities.map((a) => a.activity),
+          logs,
+          resolutions: resolutions.map((r) => r.resolution),
+        });
+        await exportAndShareTextFile({
+          filename: `routinely-backup-${dateTag}.json`,
+          content,
+          mimeType: 'application/json',
+        });
+      } else {
+        const content = buildLogsCsv({
+          activities: activities.map((a) => a.activity),
+          logs,
+        });
+        await exportAndShareTextFile({
+          filename: `routinely-logs-${dateTag}.csv`,
+          content,
+          mimeType: 'text/csv',
+        });
+      }
+    } catch (err) {
+      Alert.alert(
+        'Export Failed',
+        err instanceof Error ? err.message : 'Unable to export data'
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const isSignedInCloud = Boolean(profile && !profile.isLocalOnly);
+  const activeRemindersCount = reminders.filter((r) => r.enabled).length;
 
   return (
     <ScreenContainer>
@@ -57,7 +129,7 @@ export default function SettingsScreen() {
           Settings
         </Text>
         <Text style={[typography.body, { color: colors.textSecondary }]}>
-          Appearance, offline storage, and account sync preferences.
+          Account, reminders, appearance, sync, and data export.
         </Text>
       </View>
 
@@ -80,6 +152,37 @@ export default function SettingsScreen() {
                 : 'Using Routinely offline without an account. Connect anytime to sync to the cloud.'}
             </Text>
           </View>
+        </View>
+
+        <View style={styles.nameEditRow}>
+          <TextInput
+            value={displayNameDraft}
+            onChangeText={setDisplayNameDraft}
+            placeholder="Display name"
+            placeholderTextColor={colors.textMuted}
+            style={[
+              styles.nameInput,
+              {
+                color: colors.textPrimary,
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          />
+          <Pressable
+            onPress={() => void handleSaveName()}
+            style={[
+              styles.saveNameBtn,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <Text style={[typography.caption, { color: colors.textPrimary }]}>
+              Save
+            </Text>
+          </Pressable>
         </View>
 
         {isSignedInCloud ? (
@@ -127,6 +230,28 @@ export default function SettingsScreen() {
           </Pressable>
         )}
       </Card>
+
+      <Pressable onPress={() => router.push('/reminders')}>
+        <Card>
+          <View style={styles.reminderRow}>
+            <Bell size={19} color={colors.accent} />
+            <View style={styles.statusBody}>
+              <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+                Notifications & Reminders
+              </Text>
+              <Text
+                style={[typography.caption, { color: colors.textSecondary }]}
+              >
+                {activeRemindersCount} active offline reminder
+                {activeRemindersCount === 1 ? '' : 's'}
+              </Text>
+            </View>
+            <Text style={[typography.caption, { color: colors.accent }]}>
+              Manage →
+            </Text>
+          </View>
+        </Card>
+      </Pressable>
 
       <Card>
         <View style={styles.syncHeader}>
@@ -312,6 +437,55 @@ export default function SettingsScreen() {
       </Card>
 
       <Card>
+        <View style={styles.syncTitleRow}>
+          <Download size={18} color={colors.accent} />
+          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+            Export Data (Offline)
+          </Text>
+        </View>
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textSecondary, marginTop: spacing.xs },
+          ]}
+        >
+          Export your activities, logs, and resolutions anytime without internet.
+        </Text>
+        <View style={styles.exportRow}>
+          <Pressable
+            disabled={exporting}
+            onPress={() => void handleExport('json')}
+            style={[
+              styles.exportBtn,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <Text style={[typography.caption, { color: colors.textPrimary }]}>
+              Export JSON Backup
+            </Text>
+          </Pressable>
+          <Pressable
+            disabled={exporting}
+            onPress={() => void handleExport('csv')}
+            style={[
+              styles.exportBtn,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <Text style={[typography.caption, { color: colors.textPrimary }]}>
+              Export CSV Logs
+            </Text>
+          </Pressable>
+        </View>
+      </Card>
+
+      <Card>
         <View style={styles.statusRow}>
           <Database size={18} color={colors.textSecondary} />
           <View style={styles.statusBody}>
@@ -364,9 +538,33 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.md,
   },
+  reminderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
   statusBody: {
     flex: 1,
     gap: 2,
+  },
+  nameEditRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  nameInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 4,
+    fontSize: 14,
+  },
+  saveNameBtn: {
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    justifyContent: 'center',
   },
   primaryBtn: {
     marginTop: spacing.md,
@@ -443,5 +641,18 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 2,
     borderRadius: radius.md,
     borderWidth: 1,
+  },
+  exportRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  exportBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -35,6 +35,13 @@ export {
   listLogsInRange,
   recordActivityProgress,
 } from './logRepository';
+export {
+  createNotificationRule,
+  listNotificationRules,
+  setLocalNotificationIds,
+  softDeleteNotificationRule,
+  updateNotificationRule,
+} from './notificationRepository';
 export { enqueueSyncOperation } from './outbox';
 export {
   createResolution,
@@ -48,6 +55,7 @@ export { INITIAL_PRAGMAS, MIGRATIONS, type Migration } from './schema';
 export {
   getUserProfile,
   getUserSettings,
+  updateDisplayName,
   updateThemeMode,
 } from './settingsRepository';
 export {

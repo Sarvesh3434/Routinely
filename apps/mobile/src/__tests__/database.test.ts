@@ -27,6 +27,13 @@ import {
   recordActivityProgress,
 } from '../database/logRepository';
 import {
+  createNotificationRule,
+  listNotificationRules,
+  setLocalNotificationIds,
+  softDeleteNotificationRule,
+  updateNotificationRule,
+} from '../database/notificationRepository';
+import {
   createResolution,
   listResolutionsWithLinks,
   setActivityResolutions,
@@ -634,6 +641,63 @@ test('resolutions CRUD, multi-activity linking, and soft deletion', async () => 
     );
     assert.equal(deleted, true);
     assert.equal((await listResolutionsWithLinks(executor, userId)).length, 0);
+  } finally {
+    close();
+  }
+});
+
+test('notification rules CRUD, toggling, local IDs, and soft deletion', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    const rule = await createNotificationRule(
+      executor,
+      userId,
+      {
+        title: 'Evening Habit Check',
+        body: 'Review today',
+        timeOfDay: '20:30',
+        weekdays: [1, 3, 5],
+        enabled: true,
+      },
+      nextId
+    );
+    assert.equal(rule.timeOfDay, '20:30');
+    assert.deepEqual(rule.weekdays, [1, 3, 5]);
+
+    await setLocalNotificationIds(
+      executor,
+      userId,
+      rule.id,
+      JSON.stringify(['os-id-1', 'os-id-2'])
+    );
+
+    const updated = await updateNotificationRule(
+      executor,
+      userId,
+      rule.id,
+      { enabled: false, timeOfDay: '21:00' },
+      nextId
+    );
+    assert.equal(updated?.enabled, false);
+    assert.equal(updated?.timeOfDay, '21:00');
+    assert.equal(updated?.version, 2);
+
+    const rules = await listNotificationRules(executor, userId);
+    assert.equal(rules.length, 1);
+
+    const removed = await softDeleteNotificationRule(
+      executor,
+      userId,
+      rule.id,
+      nextId
+    );
+    assert.ok(removed);
+    assert.equal((await listNotificationRules(executor, userId)).length, 0);
   } finally {
     close();
   }

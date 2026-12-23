@@ -91,6 +91,34 @@ export const updateResolutionInputSchema = z.object({
 export type CreateResolutionInput = z.infer<typeof createResolutionInputSchema>;
 export type UpdateResolutionInput = z.infer<typeof updateResolutionInputSchema>;
 
+export const timeOfDaySchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm (24-hour format)');
+
+export const createNotificationRuleInputSchema = z.object({
+  activityId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(1, 'Reminder title is required').max(100),
+  body: z.string().trim().max(240).default('Time to log your progress in Routinely!'),
+  timeOfDay: timeOfDaySchema,
+  weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+  enabled: z.boolean().default(true),
+});
+
+export const updateNotificationRuleInputSchema = z.object({
+  title: z.string().trim().min(1).max(100).optional(),
+  body: z.string().trim().max(240).optional(),
+  timeOfDay: timeOfDaySchema.optional(),
+  weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
+  enabled: z.boolean().optional(),
+});
+
+export type CreateNotificationRuleInput = z.infer<
+  typeof createNotificationRuleInputSchema
+>;
+export type UpdateNotificationRuleInput = z.infer<
+  typeof updateNotificationRuleInputSchema
+>;
+
 export const recordProgressInputSchema = z.object({
   activityId: z.string().uuid(),
   logDate: isoDateSchema,
