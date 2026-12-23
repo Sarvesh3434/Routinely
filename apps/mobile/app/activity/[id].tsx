@@ -9,12 +9,25 @@ import { typography, useTheme } from '../../src/theme';
 export default function EditActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
-  const { activities, categories, resolutions, editActivity, addCategory } =
-    useActivities();
+  const {
+    activities,
+    categories,
+    resolutions,
+    reminders,
+    editActivity,
+    addCategory,
+    addReminder,
+    editReminder,
+  } = useActivities();
 
   const targetItem = useMemo(
     () => activities.find((item) => item.activity.id === id) ?? null,
     [activities, id]
+  );
+
+  const existingReminder = useMemo(
+    () => reminders.find((r) => r.activityId === id) ?? null,
+    [id, reminders]
   );
 
   const linkedResolutionIds = useMemo(
@@ -70,12 +83,31 @@ export default function EditActivityScreen() {
           weekdays: schedule?.weekdays ?? [1, 2, 3, 4, 5, 6, 7],
           dayOfMonth: schedule?.dayOfMonth ? String(schedule.dayOfMonth) : '',
           resolutionIds: linkedResolutionIds,
+          reminderEnabled: existingReminder?.enabled ?? false,
+          reminderTime: existingReminder?.timeOfDay ?? '09:00',
         }}
         onCreateCategory={(name, color) =>
           addCategory({ name, color, icon: 'tag' })
         }
-        onSubmit={async (payload) => {
+        onSubmit={async (payload, reminder) => {
           await editActivity(activity.id, payload);
+          if (existingReminder) {
+            await editReminder(existingReminder.id, {
+              title: `Reminder: ${payload.title}`,
+              timeOfDay: reminder.timeOfDay,
+              weekdays: payload.weekdays ?? existingReminder.weekdays,
+              enabled: reminder.enabled,
+            });
+          } else if (reminder.enabled) {
+            await addReminder({
+              activityId: activity.id,
+              title: `Reminder: ${payload.title}`,
+              body: `Time for ${payload.title}`,
+              timeOfDay: reminder.timeOfDay,
+              weekdays: payload.weekdays ?? [1, 2, 3, 4, 5, 6, 7],
+              enabled: true,
+            });
+          }
           router.back();
         }}
         onCancel={() => router.back()}

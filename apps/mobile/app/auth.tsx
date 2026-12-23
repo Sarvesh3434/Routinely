@@ -18,8 +18,14 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify';
 
 export default function AuthScreen() {
   const { colors } = useTheme();
-  const { signIn, signUp, verifyEmail, forgotPassword, resetPassword } =
-    useAuth();
+  const {
+    signIn,
+    signUp,
+    verifyEmail,
+    resendVerification,
+    forgotPassword,
+    resetPassword,
+  } = useAuth();
 
   const [mode, setMode] = useState<AuthMode>('register');
   const [displayName, setDisplayName] = useState('');
@@ -308,6 +314,28 @@ export default function AuthScreen() {
               <Pressable onPress={() => setMode('forgot')}>
                 <Text style={[typography.caption, { color: colors.accent }]}>
                   Forgot password?
+                </Text>
+              </Pressable>
+            ) : mode === 'verify' ? (
+              <Pressable
+                onPress={async () => {
+                  try {
+                    const res = await resendVerification();
+                    if (res.verificationTokenPreview) {
+                      setToken(res.verificationTokenPreview);
+                    }
+                    setMessage('Verification token resent.');
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Could not resend token'
+                    );
+                  }
+                }}
+              >
+                <Text style={[typography.caption, { color: colors.accent }]}>
+                  Resend token
                 </Text>
               </Pressable>
             ) : null}

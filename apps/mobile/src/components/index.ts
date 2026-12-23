@@ -1,5 +1,9 @@
 export { ActivityCard } from './ActivityCard';
-export { ActivityForm, type ActivityFormValues } from './ActivityForm';
+export {
+  ActivityForm,
+  type ActivityFormReminderConfig,
+  type ActivityFormValues,
+} from './ActivityForm';
 export { Card } from './Card';
 export { getHeatmapCellColor } from './heatmapColors';
 export { MonthlyHeatmap } from './MonthlyHeatmap';

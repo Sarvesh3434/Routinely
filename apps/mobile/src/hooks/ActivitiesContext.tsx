@@ -232,10 +232,17 @@ export function ActivitiesProvider({
     async (activityId: string) => {
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
+      const linkedReminders = reminders.filter(
+        (r) => r.activityId === activityId
+      );
+      for (const rule of linkedReminders) {
+        await softDeleteNotificationRule(db, userId, rule.id, generateUuid);
+        await cancelLocalReminder(rule.localNotificationId);
+      }
       await softDeleteActivity(db, userId, activityId, generateUuid);
       await Promise.all([refreshAll(), refreshBootstrap()]);
     },
-    [refreshAll, refreshBootstrap, userId]
+    [refreshAll, refreshBootstrap, reminders, userId]
   );
 
   const logProgress = useCallback(

@@ -91,6 +91,25 @@ export const authApi = {
     });
   },
 
+  resendVerification(
+    accessToken: string
+  ): Promise<{ sent: true; verificationTokenPreview?: string }> {
+    return requestJson<{ sent: true; verificationTokenPreview?: string }>(
+      '/auth/resend-verification',
+      {
+        method: 'POST',
+        accessToken,
+      }
+    );
+  },
+
+  googleLogin(idToken: string): Promise<AuthSessionResponse> {
+    return requestJson<AuthSessionResponse>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+  },
+
   forgotPassword(
     input: ForgotPasswordInput
   ): Promise<{ accepted: true; resetTokenPreview?: string }> {

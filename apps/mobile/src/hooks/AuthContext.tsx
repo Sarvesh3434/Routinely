@@ -33,8 +33,10 @@ interface AuthContextValue {
   accessToken: string | null;
   signIn: (input: LoginInput) => Promise<void>;
   signUp: (input: RegisterInput) => Promise<{ verificationTokenPreview?: string }>;
+  signInWithGoogle: (idToken: string) => Promise<void>;
   signOut: () => Promise<void>;
   verifyEmail: (input: VerifyEmailInput) => Promise<void>;
+  resendVerification: () => Promise<{ verificationTokenPreview?: string }>;
   forgotPassword: (
     input: ForgotPasswordInput
   ) => Promise<{ resetTokenPreview?: string }>;
@@ -108,6 +110,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyAuthenticatedSession]
   );
 
+  const signInWithGoogle = useCallback(
+    async (idToken: string) => {
+      const session = await authApi.googleLogin(idToken);
+      await applyAuthenticatedSession(session);
+    },
+    [applyAuthenticatedSession]
+  );
+
   const signOut = useCallback(async () => {
     if (refreshToken) {
       try {
@@ -148,6 +158,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await authApi.verifyEmail(input);
   }, []);
 
+  const resendVerification = useCallback(async () => {
+    if (!accessToken) {
+      throw new Error('Must be signed in to resend verification');
+    }
+    const res = await authApi.resendVerification(accessToken);
+    return { verificationTokenPreview: res.verificationTokenPreview };
+  }, [accessToken]);
+
   const forgotPassword = useCallback(async (input: ForgotPasswordInput) => {
     const res = await authApi.forgotPassword(input);
     return { resetTokenPreview: res.resetTokenPreview };
@@ -163,8 +181,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accessToken,
       signIn,
       signUp,
+      signInWithGoogle,
       signOut,
       verifyEmail,
+      resendVerification,
       forgotPassword,
       resetPassword,
       refreshSessionIfNeeded,
@@ -174,8 +194,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshToken,
       signIn,
       signUp,
+      signInWithGoogle,
       signOut,
       verifyEmail,
+      resendVerification,
       forgotPassword,
       resetPassword,
       refreshSessionIfNeeded,

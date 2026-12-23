@@ -7,7 +7,8 @@ import { useTheme } from '../../src/theme';
 
 export default function NewActivityScreen() {
   const { colors } = useTheme();
-  const { categories, resolutions, addActivity, addCategory } = useActivities();
+  const { categories, resolutions, addActivity, addCategory, addReminder } =
+    useActivities();
 
   return (
     <SafeAreaView
@@ -21,8 +22,18 @@ export default function NewActivityScreen() {
         onCreateCategory={(name, color) =>
           addCategory({ name, color, icon: 'tag' })
         }
-        onSubmit={async (payload) => {
-          await addActivity(payload);
+        onSubmit={async (payload, reminder) => {
+          const created = await addActivity(payload);
+          if (reminder.enabled) {
+            await addReminder({
+              activityId: created.activity.id,
+              title: `Reminder: ${created.activity.title}`,
+              body: `Time for ${created.activity.title}`,
+              timeOfDay: reminder.timeOfDay,
+              weekdays: payload.weekdays ?? [1, 2, 3, 4, 5, 6, 7],
+              enabled: true,
+            });
+          }
           router.back();
         }}
         onCancel={() => router.back()}

@@ -3,13 +3,15 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { Check, Plus, X } from 'lucide-react-native';
+import { Bell, Check, Plus, X } from 'lucide-react-native';
 import {
   createActivityInputSchema,
+  timeOfDaySchema,
   toLocalDateString,
   type ActivityFrequency,
   type Category,
@@ -71,6 +73,13 @@ export interface ActivityFormValues {
   weekdays: number[];
   dayOfMonth: string;
   resolutionIds: string[];
+  reminderEnabled: boolean;
+  reminderTime: string;
+}
+
+export interface ActivityFormReminderConfig {
+  enabled: boolean;
+  timeOfDay: string;
 }
 
 interface ActivityFormProps {
@@ -78,7 +87,10 @@ interface ActivityFormProps {
   resolutions?: Resolution[];
   initialValues?: Partial<ActivityFormValues>;
   submitLabel: string;
-  onSubmit: (payload: CreateActivityInput) => Promise<void>;
+  onSubmit: (
+    payload: CreateActivityInput,
+    reminder: ActivityFormReminderConfig
+  ) => Promise<void>;
   onCreateCategory: (name: string, color: string) => Promise<Category>;
   onCancel: () => void;
 }
@@ -126,6 +138,12 @@ export function ActivityForm({
   );
   const [resolutionIds, setResolutionIds] = useState<string[]>(
     initialValues?.resolutionIds ?? []
+  );
+  const [reminderEnabled, setReminderEnabled] = useState(
+    initialValues?.reminderEnabled ?? false
+  );
+  const [reminderTime, setReminderTime] = useState(
+    initialValues?.reminderTime ?? '09:00'
   );
 
   const [showNewCategory, setShowNewCategory] = useState(false);
@@ -207,9 +225,23 @@ export function ActivityForm({
       return;
     }
 
+    const trimmedReminderTime = reminderTime.trim() || '09:00';
+    if (reminderEnabled) {
+      const timeCheck = timeOfDaySchema.safeParse(trimmedReminderTime);
+      if (!timeCheck.success) {
+        setError(
+          timeCheck.error.issues[0]?.message ?? 'Reminder time must be HH:mm'
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
-      await onSubmit(parsed.data);
+      await onSubmit(parsed.data, {
+        enabled: reminderEnabled,
+        timeOfDay: trimmedReminderTime,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save activity');
     } finally {
@@ -675,6 +707,47 @@ export function ActivityForm({
           </View>
         </Card>
       ) : null}
+
+      <Card>
+        <View style={styles.sectionHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Bell size={16} color={colors.accent} />
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              Activity Reminder (Offline)
+            </Text>
+          </View>
+          <Switch
+            value={reminderEnabled}
+            onValueChange={setReminderEnabled}
+            trackColor={{
+              false: colors.surfaceSubtle,
+              true: colors.accentSoft,
+            }}
+            thumbColor={reminderEnabled ? colors.accent : colors.textMuted}
+          />
+        </View>
+        {reminderEnabled ? (
+          <View style={{ marginTop: spacing.xs }}>
+            <Text style={[typography.micro, { color: colors.textMuted }]}>
+              Reminder Time (24-hour HH:mm)
+            </Text>
+            <TextInput
+              value={reminderTime}
+              onChangeText={setReminderTime}
+              placeholder="09:00"
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  color: colors.textPrimary,
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.borderSubtle,
+                },
+              ]}
+            />
+          </View>
+        ) : null}
+      </Card>
 
       <View style={styles.footerActions}>
         <Pressable
