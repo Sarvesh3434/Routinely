@@ -1,0 +1,310 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  email         String    @unique
+  passwordHash  String?   @map("password_hash")
+  googleSub     String?   @unique @map("google_sub")
+  displayName   String    @map("display_name")
+  avatarUrl     String?   @map("avatar_url")
+  emailVerified Boolean   @default(false) @map("email_verified")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  sessions              UserSession[]
+  authTokens            AuthToken[]
+  settings              UserSettings?
+  categories            Category[]
+  activities            Activity[]
+  activitySchedules     ActivitySchedule[]
+  activityTargetHistory ActivityTargetHistory[]
+  activityLogs          ActivityLog[]
+  activityLogRevisions  ActivityLogRevision[]
+  resolutions           Resolution[]
+  resolutionActivities  ResolutionActivity[]
+  notifications         NotificationRule[]
+  syncMetadata          SyncMetadata?
+  processedSyncOps      ProcessedSyncOperation[]
+
+  @@map("users")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  userAgent        String?   @map("user_agent")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("user_sessions")
+}
+
+model AuthToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String    // 'email_verification' | 'password_reset'
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("auth_tokens")
+}
+
+model UserSettings {
+  id                   String    @id @db.Uuid
+  userId               String    @unique @map("user_id") @db.Uuid
+  themeMode            String    @default("system") @map("theme_mode")
+  weekStartsOn         Int       @default(1) @map("week_starts_on")
+  dailyReminderEnabled Boolean   @default(false) @map("daily_reminder_enabled")
+  dailyReminderTime    String?   @map("daily_reminder_time")
+  timezone             String    @default("UTC")
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  deletedAt            DateTime? @map("deleted_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model Category {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  name      String
+  color     String
+  icon      String
+  isDefault Boolean   @default(false) @map("is_default")
+  sortOrder Int       @default(0) @map("sort_order")
+  version   Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@index([userId, updatedAt])
+  @@map("categories")
+}
+
+model Activity {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  categoryId   String?   @map("category_id") @db.Uuid
+  title        String
+  description  String?
+  frequency    String
+  trackingType String    @map("tracking_type")
+  targetValue  Float     @default(1) @map("target_value")
+  targetUnit   String    @default("times") @map("target_unit")
+  status       String    @default("active")
+  startDate    String    @map("start_date")
+  endDate      String?   @map("end_date")
+  color        String?
+  sortOrder    Int       @default(0) @map("sort_order")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  user                 User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category             Category?               @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  schedules            ActivitySchedule[]
+  targetHistory        ActivityTargetHistory[]
+  logs                 ActivityLog[]
+  resolutionActivities ResolutionActivity[]
+  notifications        NotificationRule[]
+
+  @@index([userId, status, updatedAt])
+  @@map("activities")
+}
+
+model ActivitySchedule {
+  id            String    @id @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  activityId    String    @map("activity_id") @db.Uuid
+  weekdaysJson  String    @default("[1,2,3,4,5,6,7]") @map("weekdays_json")
+  intervalCount Int       @default(1) @map("interval_count")
+  dayOfMonth    Int?      @map("day_of_month")
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, activityId])
+  @@map("activity_schedules")
+}
+
+model ActivityTargetHistory {
+  id            String    @id @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  activityId    String    @map("activity_id") @db.Uuid
+  targetValue   Float     @map("target_value")
+  targetUnit    String    @map("target_unit")
+  effectiveFrom String    @map("effective_from")
+  effectiveTo   String?   @map("effective_to")
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, activityId])
+  @@map("activity_target_history")
+}
+
+model ActivityLog {
+  id                  String    @id @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  activityId          String    @map("activity_id") @db.Uuid
+  logDate             String    @map("log_date")
+  value               Float     @default(0)
+  targetValueSnapshot Float     @default(1) @map("target_value_snapshot")
+  targetUnitSnapshot  String    @default("times") @map("target_unit_snapshot")
+  isCompleted         Boolean   @default(false) @map("is_completed")
+  note                String?
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  deletedAt           DateTime? @map("deleted_at")
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity  Activity              @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  revisions ActivityLogRevision[]
+
+  @@index([userId, logDate, updatedAt])
+  @@index([activityId, logDate])
+  @@map("activity_logs")
+}
+
+model ActivityLogRevision {
+  id                String    @id @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  activityLogId     String    @map("activity_log_id") @db.Uuid
+  previousValue     Float     @map("previous_value")
+  newValue          Float     @map("new_value")
+  previousCompleted Boolean   @map("previous_completed")
+  newCompleted      Boolean   @map("new_completed")
+  reason            String?
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activityLog ActivityLog @relation(fields: [activityLogId], references: [id], onDelete: Cascade)
+
+  @@index([userId, activityLogId])
+  @@map("activity_log_revisions")
+}
+
+model Resolution {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  title        String
+  description  String?
+  targetDate   String?   @map("target_date")
+  targetValue  Float     @default(100) @map("target_value")
+  targetUnit   String    @default("%") @map("target_unit")
+  currentValue Float     @default(0) @map("current_value")
+  status       String    @default("active")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activities ResolutionActivity[]
+
+  @@index([userId, status, updatedAt])
+  @@map("resolutions")
+}
+
+model ResolutionActivity {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  resolutionId String    @map("resolution_id") @db.Uuid
+  activityId   String    @map("activity_id") @db.Uuid
+  weight       Float     @default(1)
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resolution Resolution @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+  activity   Activity   @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, resolutionId])
+  @@map("resolution_activities")
+}
+
+model NotificationRule {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  activityId   String?   @map("activity_id") @db.Uuid
+  title        String
+  body         String
+  timeOfDay    String    @map("time_of_day")
+  weekdaysJson String    @default("[1,2,3,4,5,6,7]") @map("weekdays_json")
+  enabled      Boolean   @default(true)
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity Activity? @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+  @@map("notifications")
+}
+
+model SyncMetadata {
+  userId       String    @id @map("user_id") @db.Uuid
+  lastSyncedAt DateTime? @map("last_synced_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sync_metadata")
+}
+
+model ProcessedSyncOperation {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  idempotencyKey String   @unique @map("idempotency_key")
+  entityType     String   @map("entity_type")
+  entityId       String   @map("entity_id") @db.Uuid
+  action         String
+  responseJson   String   @map("response_json")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("processed_sync_operations")
+}

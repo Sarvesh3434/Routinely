@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { loadAuthSessionTokens } from '../services/secureAuthStorage';
 import { generateUuid } from '../utils/id';
 import { bootstrapLocalWorkspace, runMigrations } from './bootstrap';
 
@@ -9,17 +10,33 @@ let databasePromise: Promise<{
   activeUserId: string;
 }> | null = null;
 
+let currentActiveUserId: string | null = null;
+
 async function initializeDatabase(): Promise<{
   db: SQLite.SQLiteDatabase;
   activeUserId: string;
 }> {
   const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
   await runMigrations(db);
-  const activeUserId = await bootstrapLocalWorkspace(db, generateUuid);
-  return { db, activeUserId };
+
+  const tokens = await loadAuthSessionTokens();
+  if (tokens.activeUserId) {
+    const existing = await db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM users WHERE id = ? LIMIT 1',
+      tokens.activeUserId
+    );
+    if (existing) {
+      currentActiveUserId = existing.id;
+      return { db, activeUserId: existing.id };
+    }
+  }
+
+  const fallbackUserId = await bootstrapLocalWorkspace(db, generateUuid);
+  currentActiveUserId = fallbackUserId;
+  return { db, activeUserId: fallbackUserId };
 }
 
-export function getDatabaseContext(): Promise<{
+export async function getDatabaseContext(): Promise<{
   db: SQLite.SQLiteDatabase;
   activeUserId: string;
 }> {
@@ -29,7 +46,15 @@ export function getDatabaseContext(): Promise<{
       throw error;
     });
   }
-  return databasePromise;
+  const ctx = await databasePromise;
+  return {
+    db: ctx.db,
+    activeUserId: currentActiveUserId ?? ctx.activeUserId,
+  };
+}
+
+export function setActiveUserId(userId: string): void {
+  currentActiveUserId = userId;
 }
 
 export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {

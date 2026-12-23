@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import {
+  bindCloudAccountToLocalDb,
+  ensureLocalGuestWorkspace,
+} from '../database/accountRepository';
+import {
   createActivity,
   getActivityWithScheduleById,
   listActivitiesWithSchedule,
@@ -296,6 +300,80 @@ test('activity lifecycle: create, target history preservation, partial progress,
       created.activity.id
     );
     assert.equal(deleteOps.length, 1);
+  } finally {
+    close();
+  }
+});
+
+test('bindCloudAccountToLocalDb preserves local-only data and isolates separate users', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const localUserId = await bootstrapLocalWorkspace(executor, nextId);
+
+    await createActivity(
+      executor,
+      localUserId,
+      {
+        title: 'Offline Habit Before Signup',
+        frequency: 'daily',
+        trackingType: 'checkbox',
+        targetValue: 1,
+        targetUnit: 'done',
+        startDate: '2026-12-23',
+      },
+      nextId
+    );
+
+    const userA = {
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'alice@example.com',
+      displayName: 'Alice',
+      avatarUrl: null,
+      emailVerified: true,
+      createdAt: '2026-12-23T00:00:00Z',
+      updatedAt: '2026-12-23T00:00:00Z',
+    };
+
+    const boundUserA = await bindCloudAccountToLocalDb(
+      executor,
+      localUserId,
+      userA,
+      nextId
+    );
+    assert.equal(boundUserA, userA.id);
+
+    const aliceActivities = await listActivitiesWithSchedule(executor, userA.id);
+    assert.equal(aliceActivities.length, 1);
+    assert.equal(aliceActivities[0].activity.title, 'Offline Habit Before Signup');
+
+    // Second user signing in on the same device must NOT see Alice's activities
+    const userB = {
+      id: '22222222-2222-4222-8222-222222222222',
+      email: 'bob@example.com',
+      displayName: 'Bob',
+      avatarUrl: null,
+      emailVerified: true,
+      createdAt: '2026-12-23T00:00:00Z',
+      updatedAt: '2026-12-23T00:00:00Z',
+    };
+    const boundUserB = await bindCloudAccountToLocalDb(
+      executor,
+      boundUserA,
+      userB,
+      nextId
+    );
+    assert.equal(boundUserB, userB.id);
+
+    const bobActivities = await listActivitiesWithSchedule(executor, userB.id);
+    assert.equal(bobActivities.length, 0);
+
+    // Signing out switches to clean local guest workspace without exposing Alice or Bob
+    const guestId = await ensureLocalGuestWorkspace(executor, nextId);
+    const guestActivities = await listActivitiesWithSchedule(executor, guestId);
+    assert.equal(guestActivities.length, 0);
   } finally {
     close();
   }

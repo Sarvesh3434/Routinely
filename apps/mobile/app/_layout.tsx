@@ -8,6 +8,7 @@ import {
   AppBootstrapProvider,
   useAppBootstrap,
 } from '../src/hooks/AppBootstrapContext';
+import { AuthProvider } from '../src/hooks/AuthContext';
 import { ThemeProvider, useTheme } from '../src/theme';
 
 function RootNavigator() {
@@ -45,34 +46,44 @@ function RootNavigator() {
   }
 
   return (
-    <ActivitiesProvider>
-      <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          headerStyle: { backgroundColor: colors.surface },
-          headerTintColor: colors.textPrimary,
-          headerShadowVisible: false,
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="activity/new"
-          options={{
-            headerShown: true,
-            title: 'New Activity',
-            presentation: 'modal',
+    <AuthProvider>
+      <ActivitiesProvider>
+        <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            headerStyle: { backgroundColor: colors.surface },
+            headerTintColor: colors.textPrimary,
+            headerShadowVisible: false,
           }}
-        />
-        <Stack.Screen
-          name="activity/[id]"
-          options={{
-            headerShown: true,
-            title: 'Edit Activity',
-          }}
-        />
-      </Stack>
-    </ActivitiesProvider>
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="activity/new"
+            options={{
+              headerShown: true,
+              title: 'New Activity',
+              presentation: 'modal',
+            }}
+          />
+          <Stack.Screen
+            name="activity/[id]"
+            options={{
+              headerShown: true,
+              title: 'Edit Activity',
+            }}
+          />
+          <Stack.Screen
+            name="auth"
+            options={{
+              headerShown: true,
+              title: 'Cloud Account',
+              presentation: 'modal',
+            }}
+          />
+        </Stack>
+      </ActivitiesProvider>
+    </AuthProvider>
   );
 }
 

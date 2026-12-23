@@ -1,4 +1,8 @@
 export {
+  bindCloudAccountToLocalDb,
+  ensureLocalGuestWorkspace,
+} from './accountRepository';
+export {
   createActivity,
   getActivityWithScheduleById,
   listActivitiesWithSchedule,
@@ -20,7 +24,12 @@ export {
   listCategories,
   softDeleteCategory,
 } from './categoryRepository';
-export { getActiveUserId, getDatabase, getDatabaseContext } from './client';
+export {
+  getActiveUserId,
+  getDatabase,
+  getDatabaseContext,
+  setActiveUserId,
+} from './client';
 export {
   listLogRevisions,
   listLogsInRange,
