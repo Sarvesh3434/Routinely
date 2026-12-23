@@ -13,6 +13,7 @@
     "mobile:android": "npm run android --workspace=@routinely/mobile",
     "mobile:ios": "npm run ios --workspace=@routinely/mobile",
     "server": "npm run dev --workspace=@routinely/server",
+    "server:build": "npm run build --workspace=@routinely/server",
     "prisma:generate": "npx prisma generate --schema=prisma/schema.prisma",
     "prisma:migrate": "npx prisma migrate dev --schema=prisma/schema.prisma",
     "typecheck": "npm run typecheck --workspace=@routinely/shared && npm run typecheck --workspace=@routinely/mobile && npm run typecheck --workspace=@routinely/server",

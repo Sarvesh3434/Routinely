@@ -2,29 +2,32 @@
 
 **Routinely** is an offline-first personal habit, routine, activity, and long-term resolution tracker for Android and iOS, inspired by GitHub's contribution heatmap.
 
-## Architecture
+## Features
 
-- `apps/mobile` (`@routinely/mobile`): React Native + Expo + Expo Router + `expo-sqlite` + `expo-secure-store` + Reanimated + Lucide icons.
-- `packages/shared` (`@routinely/shared`): Shared TypeScript domain types, Zod schemas, heatmap level & streak calculation utilities.
-- `apps/server` (`@routinely/server`, Phase 5): Node.js + Express + TypeScript + Prisma + PostgreSQL REST & sync API.
+- **100% Offline-First Core**: Create activities, record partial or full progress, browse history, compute streaks, and view weekly/monthly/yearly heatmaps without internet using local SQLite (`expo-sqlite`).
+- **GitHub-Style Heatmaps**:
+  - **Home**: Current-week Monday–Sunday heatmap with day selection, previous-week navigation, current-day highlight, and live streak counter.
+  - **Analytics**: 12-month GitHub contribution calendar + monthly calendar heatmap, activity-specific filtering, SVG progress trend charts, category breakdowns, and individual activity stats.
+- **Flexible Tracking & Scheduling**: Daily, weekly, monthly, and yearly period targets across Checkbox, Quantity, Duration, Numeric, and Count methods with partial completion and `activity_target_history` preservation.
+- **Calendar & Audit Trail**: Daily, Weekly, and Monthly views with historical inspection/editing and immutable `activity_log_revisions`.
+- **Resolutions & Goals**: Long-term goals linked to multiple habits with milestone and linked-activity progress tracking.
+- **Multi-User Auth & Cloud Sync**: Express + Prisma + PostgreSQL backend with JWT rotation, `expo-secure-store` tokens, local-only onboarding, NetInfo auto-sync, idempotent outbox retries, tombstones, and conflict resolution.
+- **Offline Reminders & Export**: Local `expo-notifications` scheduling (daily, custom weekdays, activity-specific), Light/Dark/System themes, and JSON/CSV export.
 
-## Development Phases
+## Structure
 
-- **Phase 1 (Foundation)**: Monorepo setup, Expo + Expo Router 5-tab navigation, light/dark/system theme tokens, local SQLite schema & migration runner, shared domain foundation.
-- **Phase 2**: Offline activity management (CRUD, categories, tracking types, schedules).
-- **Phase 3**: Home dashboard & weekly Monday-start contribution heatmap.
-- **Phase 4**: Monthly & yearly heatmaps, charts, and streak analytics.
-- **Phase 5**: Backend API, PostgreSQL/Prisma, and multi-user auth.
-- **Phase 6**: Offline-to-online sync engine, outbox queue, conflict resolution.
-- **Phase 7**: Resolutions, milestones, and calendar views with revision audit trail.
-- **Phase 8**: Local notifications, settings, and export.
-- **Phase 9**: End-to-end testing and production builds.
+- `apps/mobile` (`@routinely/mobile`): React Native + Expo SDK 58 + Expo Router
+- `apps/server` (`@routinely/server`): Node.js + Express + TypeScript REST & Sync API
+- `packages/shared` (`@routinely/shared`): Shared domain types, Zod schemas, heatmap/streak/analytics engine
+- `prisma/schema.prisma`: PostgreSQL cloud database schema
+- `docs/`: [Architecture](docs/ARCHITECTURE.md) and [Deployment](docs/DEPLOYMENT.md)
 
-## Getting Started (Phase 1)
+## Quick Start
 
 ```bash
 npm install
+npm run prisma:generate
 npm run typecheck
 npm test
-npm run mobile
+npm run mobile:tunnel   # or: npm run mobile
 ```
