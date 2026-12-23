@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "mobile": "npm run start --workspace=@routinely/mobile",
+    "mobile:tunnel": "npm run start:tunnel --workspace=@routinely/mobile",
     "mobile:android": "npm run android --workspace=@routinely/mobile",
     "mobile:ios": "npm run ios --workspace=@routinely/mobile",
     "typecheck": "npm run typecheck --workspace=@routinely/shared && npm run typecheck --workspace=@routinely/mobile",
