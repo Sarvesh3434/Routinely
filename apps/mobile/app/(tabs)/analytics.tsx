@@ -1,18 +1,140 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { BarChart3 } from 'lucide-react-native';
-import { Card, ScreenContainer } from '../../src/components';
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Award,
+  CheckCircle2,
+  Flame,
+  TrendingUp,
+} from 'lucide-react-native';
+import {
+  computeDaySummary,
+  computeOverallAnalytics,
+  getMonthCalendarCells,
+  getYearlyContributionGrid,
+  indexLogsByActivity,
+  isActivityScheduledOnDate,
+  parseLocalDate,
+  toLocalDateString,
+} from '@routinely/shared';
+import {
+  Card,
+  MonthlyHeatmap,
+  ProgressChart,
+  ScreenContainer,
+  YearlyHeatmap,
+} from '../../src/components';
+import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
 
 export default function AnalyticsScreen() {
   const { colors } = useTheme();
-  const levels = [
-    colors.heatmap.level0,
-    colors.heatmap.level1,
-    colors.heatmap.level2,
-    colors.heatmap.level3,
-    colors.heatmap.level4,
-  ];
+  const { activities, categories, logs, getProgressForActivity } =
+    useActivities();
+
+  const today = useMemo(() => new Date(), []);
+  const todayStr = useMemo(() => toLocalDateString(today), [today]);
+
+  const [selectedYear, setSelectedYear] = useState(today.getFullYear());
+  const [monthCursor, setMonthCursor] = useState({
+    year: today.getFullYear(),
+    monthIndex: today.getMonth(),
+  });
+  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [filterActivityId, setFilterActivityId] = useState<string | null>(null);
+
+  const logsByActivity = useMemo(() => indexLogsByActivity(logs), [logs]);
+
+  const analytics = useMemo(
+    () =>
+      computeOverallAnalytics({
+        items: activities,
+        logs,
+        categories,
+        todayStr,
+        selectedYear,
+        filterActivityId,
+      }),
+    [activities, logs, categories, todayStr, selectedYear, filterActivityId]
+  );
+
+  const monthCells = useMemo(
+    () =>
+      getMonthCalendarCells({
+        year: monthCursor.year,
+        monthIndex: monthCursor.monthIndex,
+        items: activities,
+        logsByActivity,
+        todayStr,
+        filterActivityId,
+      }),
+    [
+      monthCursor.year,
+      monthCursor.monthIndex,
+      activities,
+      logsByActivity,
+      todayStr,
+      filterActivityId,
+    ]
+  );
+
+  const yearlyGrid = useMemo(
+    () =>
+      getYearlyContributionGrid({
+        year: selectedYear,
+        items: activities,
+        logsByActivity,
+        todayStr,
+        filterActivityId,
+      }),
+    [selectedYear, activities, logsByActivity, todayStr, filterActivityId]
+  );
+
+  const selectedDayItems = useMemo(() => {
+    const scoped = filterActivityId
+      ? activities.filter((i) => i.activity.id === filterActivityId)
+      : activities;
+    return scoped.filter((item) =>
+      isActivityScheduledOnDate(item.activity, item.schedule, selectedDate)
+    );
+  }, [activities, filterActivityId, selectedDate]);
+
+  const selectedDaySummary = useMemo(
+    () =>
+      computeDaySummary({
+        items: filterActivityId
+          ? activities.filter((i) => i.activity.id === filterActivityId)
+          : activities,
+        logsByActivity,
+        dateStr: selectedDate,
+        todayStr,
+      }),
+    [activities, filterActivityId, logsByActivity, selectedDate, todayStr]
+  );
+
+  const selectedDateFormatted = useMemo(() => {
+    return new Intl.DateTimeFormat('en-US', {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(parseLocalDate(selectedDate));
+  }, [selectedDate]);
+
+  const handlePreviousMonth = () => {
+    setMonthCursor((prev) =>
+      prev.monthIndex === 0
+        ? { year: prev.year - 1, monthIndex: 11 }
+        : { year: prev.year, monthIndex: prev.monthIndex - 1 }
+    );
+  };
+
+  const handleNextMonth = () => {
+    setMonthCursor((prev) =>
+      prev.monthIndex === 11
+        ? { year: prev.year + 1, monthIndex: 0 }
+        : { year: prev.year, monthIndex: prev.monthIndex + 1 }
+    );
+  };
 
   return (
     <ScreenContainer>
@@ -21,59 +143,351 @@ export default function AnalyticsScreen() {
           Analytics
         </Text>
         <Text style={[typography.body, { color: colors.textSecondary }]}>
-          Monthly and yearly GitHub-style contribution heatmaps & trends.
+          Contribution heatmaps, streaks, and performance from your records.
         </Text>
+      </View>
+
+      {activities.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterScroll}
+        >
+          <Pressable
+            onPress={() => setFilterActivityId(null)}
+            style={[
+              styles.filterChip,
+              {
+                backgroundColor:
+                  filterActivityId === null ? colors.accentSoft : colors.surface,
+                borderColor:
+                  filterActivityId === null
+                    ? colors.accent
+                    : colors.borderSubtle,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.caption,
+                {
+                  color:
+                    filterActivityId === null
+                      ? colors.accent
+                      : colors.textPrimary,
+                },
+              ]}
+            >
+              All Activities
+            </Text>
+          </Pressable>
+          {activities.map((item) => {
+            const selected = filterActivityId === item.activity.id;
+            return (
+              <Pressable
+                key={item.activity.id}
+                onPress={() =>
+                  setFilterActivityId(selected ? null : item.activity.id)
+                }
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: selected
+                      ? colors.accentSoft
+                      : colors.surface,
+                    borderColor: selected ? colors.accent : colors.borderSubtle,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.caption,
+                    { color: selected ? colors.accent : colors.textPrimary },
+                  ]}
+                >
+                  {item.activity.title}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      <View style={styles.kpiGrid}>
+        <Card style={styles.kpiCard}>
+          <CheckCircle2 size={18} color={colors.accent} />
+          <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+            {analytics.totalCompleted}
+          </Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            Total Completed
+          </Text>
+        </Card>
+
+        <Card style={styles.kpiCard}>
+          <TrendingUp size={18} color={colors.accent} />
+          <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+            {analytics.overallCompletionPct}%
+          </Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            Overall Rate
+          </Text>
+        </Card>
+
+        <Card style={styles.kpiCard}>
+          <Flame size={18} color={colors.warning} />
+          <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+            {analytics.streaks.currentStreak}d
+          </Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            Current Streak
+          </Text>
+        </Card>
+
+        <Card style={styles.kpiCard}>
+          <Award size={18} color={colors.success} />
+          <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+            {analytics.streaks.longestStreak}d
+          </Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            Longest Streak
+          </Text>
+        </Card>
       </View>
 
       <Card>
         <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-          Contribution Intensity Scale
+          Period Performance
         </Text>
-        <Text
-          style={[
-            typography.caption,
-            { color: colors.textSecondary, marginTop: spacing.xs },
-          ]}
-        >
-          Calculated from scheduled activity completion ratios.
-        </Text>
-        <View style={styles.legendRow}>
-          <Text style={[typography.micro, { color: colors.textMuted }]}>
-            Less
-          </Text>
-          {levels.map((bg, idx) => (
-            <View
-              key={idx}
-              style={[
-                styles.legendCell,
-                { backgroundColor: bg, borderColor: colors.borderSubtle },
-              ]}
-            />
-          ))}
-          <Text style={[typography.micro, { color: colors.textMuted }]}>
-            More
-          </Text>
+        <View style={styles.periodRow}>
+          <View
+            style={[
+              styles.periodBox,
+              { backgroundColor: colors.surfaceSubtle },
+            ]}
+          >
+            <Text style={[typography.titleMd, { color: colors.accent }]}>
+              {analytics.weeklyPerformancePct}%
+            </Text>
+            <Text style={[typography.micro, { color: colors.textSecondary }]}>
+              This Week
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.periodBox,
+              { backgroundColor: colors.surfaceSubtle },
+            ]}
+          >
+            <Text style={[typography.titleMd, { color: colors.accent }]}>
+              {analytics.monthlyPerformancePct}%
+            </Text>
+            <Text style={[typography.micro, { color: colors.textSecondary }]}>
+              This Month
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.periodBox,
+              { backgroundColor: colors.surfaceSubtle },
+            ]}
+          >
+            <Text style={[typography.titleMd, { color: colors.accent }]}>
+              {analytics.yearlyPerformancePct}%
+            </Text>
+            <Text style={[typography.micro, { color: colors.textSecondary }]}>
+              {selectedYear}
+            </Text>
+          </View>
         </View>
       </Card>
 
+      <YearlyHeatmap
+        grid={yearlyGrid}
+        todayStr={todayStr}
+        selectedDate={selectedDate}
+        onSelectDate={(dateStr) => {
+          setSelectedDate(dateStr);
+          const parsed = parseLocalDate(dateStr);
+          setMonthCursor({
+            year: parsed.getFullYear(),
+            monthIndex: parsed.getMonth(),
+          });
+        }}
+        onPreviousYear={() => setSelectedYear((y) => y - 1)}
+        onNextYear={() => setSelectedYear((y) => y + 1)}
+      />
+
+      <MonthlyHeatmap
+        year={monthCursor.year}
+        monthIndex={monthCursor.monthIndex}
+        cells={monthCells}
+        todayStr={todayStr}
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        onPreviousMonth={handlePreviousMonth}
+        onNextMonth={handleNextMonth}
+      />
+
       <Card>
-        <View style={styles.placeholder}>
-          <BarChart3 size={28} color={colors.accent} />
+        <View style={styles.inspectorHeader}>
           <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-            Monthly & Yearly Heatmaps in Phase 4
+            {selectedDateFormatted}
           </Text>
-          <Text
-            style={[
-              typography.body,
-              styles.centeredText,
-              { color: colors.textSecondary },
-            ]}
-          >
-            Includes 12-month contribution calendar, longest/current streaks,
-            category breakdowns, and progress charts.
+          <Text style={[typography.caption, { color: colors.accent }]}>
+            {selectedDaySummary.cellState === 'future'
+              ? 'Upcoming'
+              : selectedDaySummary.scheduledCount === 0
+                ? 'Unscheduled'
+                : `${selectedDaySummary.completedCount}/${selectedDaySummary.scheduledCount} · ${selectedDaySummary.percentage}%`}
           </Text>
         </View>
+
+        {selectedDayItems.length === 0 ? (
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            No scheduled activities on this date.
+          </Text>
+        ) : (
+          <View style={styles.inspectorList}>
+            {selectedDayItems.map((item) => {
+              const p = getProgressForActivity(item, selectedDate);
+              return (
+                <View
+                  key={item.activity.id}
+                  style={[
+                    styles.inspectorRow,
+                    { borderTopColor: colors.borderSubtle },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.bodyMedium,
+                      { color: colors.textPrimary, flex: 1 },
+                    ]}
+                  >
+                    {item.activity.title}
+                  </Text>
+                  <Text
+                    style={[
+                      typography.caption,
+                      {
+                        color: p.isCompleted
+                          ? colors.success
+                          : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {item.activity.trackingType === 'checkbox'
+                      ? p.isCompleted
+                        ? 'Done'
+                        : 'Pending'
+                      : `${p.currentValue}/${p.targetValue} ${p.targetUnit} (${p.percentage}%)`}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </Card>
+
+      <ProgressChart charts={analytics.charts} />
+
+      {analytics.categoryStats.length > 0 ? (
+        <Card>
+          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+            Category Breakdown
+          </Text>
+          <View style={styles.breakdownList}>
+            {analytics.categoryStats.map((cat) => (
+              <View key={cat.categoryId ?? 'uncategorized'} style={styles.barItem}>
+                <View style={styles.barHeader}>
+                  <View style={styles.catLabel}>
+                    <View
+                      style={[styles.dot, { backgroundColor: cat.color }]}
+                    />
+                    <Text
+                      style={[typography.caption, { color: colors.textPrimary }]}
+                    >
+                      {cat.name} ({cat.activityCount})
+                    </Text>
+                  </View>
+                  <Text
+                    style={[typography.caption, { color: colors.textSecondary }]}
+                  >
+                    {cat.completionPct}%
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.barTrack,
+                    { backgroundColor: colors.surfaceSubtle },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.barFill,
+                      {
+                        backgroundColor: cat.color,
+                        width: `${cat.completionPct}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        </Card>
+      ) : null}
+
+      {analytics.activityStats.length > 0 ? (
+        <Card>
+          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+            Individual Activity Performance
+          </Text>
+          <View style={styles.breakdownList}>
+            {analytics.activityStats.map((stat) => (
+              <View key={stat.activityId} style={styles.barItem}>
+                <View style={styles.barHeader}>
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: colors.textPrimary, flex: 1 },
+                    ]}
+                  >
+                    {stat.title}
+                  </Text>
+                  <Text
+                    style={[typography.caption, { color: colors.textSecondary }]}
+                  >
+                    {stat.completedCount}/{stat.scheduledCount} ·{' '}
+                    {stat.completionPct}%
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.barTrack,
+                    { backgroundColor: colors.surfaceSubtle },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.barFill,
+                      {
+                        backgroundColor: colors.accent,
+                        width: `${stat.completionPct}%`,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={[typography.micro, { color: colors.textMuted }]}>
+                  Total logged in {selectedYear}: {stat.totalLoggedValue}{' '}
+                  {stat.targetUnit} ({stat.frequency})
+                </Text>
+              </View>
+            ))}
+          </View>
+        </Card>
+      ) : null}
     </ScreenContainer>
   );
 }
@@ -82,24 +496,84 @@ const styles = StyleSheet.create({
   header: {
     gap: spacing.xs,
   },
-  legendRow: {
+  filterScroll: {
+    gap: spacing.sm,
+    paddingVertical: 2,
+  },
+  filterChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 3,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  kpiGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+  },
+  kpiCard: {
+    width: '47.5%',
+    gap: 4,
+  },
+  periodRow: {
+    flexDirection: 'row',
     gap: spacing.sm,
     marginTop: spacing.md,
   },
-  legendCell: {
-    width: 18,
-    height: 18,
-    borderRadius: radius.sm - 2,
-    borderWidth: 1,
+  periodBox: {
+    flex: 1,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    gap: 2,
   },
-  placeholder: {
+  inspectorHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  inspectorList: {
+    marginTop: spacing.xs,
+  },
+  inspectorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    paddingVertical: spacing.sm,
+    gap: spacing.sm,
+  },
+  breakdownList: {
+    marginTop: spacing.md,
+    gap: spacing.md,
+  },
+  barItem: {
+    gap: 6,
+  },
+  barHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.lg,
   },
-  centeredText: {
-    textAlign: 'center',
+  catLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.full,
+  },
+  barTrack: {
+    height: 6,
+    borderRadius: radius.full,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: '100%',
+    borderRadius: radius.full,
   },
 });

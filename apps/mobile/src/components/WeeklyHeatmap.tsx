@@ -9,10 +9,10 @@ import {
   getMondayWeekDates,
   parseLocalDate,
   type DaySummary,
-  type HeatmapCellState,
 } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { Card } from './Card';
+import { getHeatmapCellColor } from './heatmapColors';
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -51,18 +51,7 @@ function DayCell({
     transform: [{ scale: withSpring(isSelected ? 1.06 : 1, { damping: 15 }) }],
   }));
 
-  const cellColor = useMemo(() => {
-    const map: Record<HeatmapCellState, string> = {
-      future: colors.heatmap.future,
-      unscheduled: colors.heatmap.unscheduled,
-      level_0: colors.heatmap.level0,
-      level_1: colors.heatmap.level1,
-      level_2: colors.heatmap.level2,
-      level_3: colors.heatmap.level3,
-      level_4: colors.heatmap.level4,
-    };
-    return map[summary.cellState];
-  }, [colors.heatmap, summary.cellState]);
+  const cellColor = getHeatmapCellColor(colors, summary.cellState);
 
   const highIntensity =
     summary.cellState === 'level_3' || summary.cellState === 'level_4';

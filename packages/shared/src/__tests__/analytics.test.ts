@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Activity, ActivityLog } from '../types/domain';
-import { calculateStreaks, computeDaySummary, indexLogsByActivity } from '../utils/analytics';
+import {
+  calculateStreaks,
+  computeDaySummary,
+  computeOverallAnalytics,
+  getMonthCalendarCells,
+  getYearlyContributionGrid,
+  indexLogsByActivity,
+} from '../utils/analytics';
 
 function makeDailyActivity(id: string, startDate: string): Activity {
   return {
@@ -48,7 +55,6 @@ function makeLog(activityId: string, logDate: string, value = 1): ActivityLog {
 
 test('calculateStreaks preserves active streak if today is not yet finished and skips unscheduled days', () => {
   const activity = makeDailyActivity('a1', '2026-12-19');
-  // Scheduled Mon-Sat (1..6), Sunday (2026-12-20) is unscheduled
   const schedule = {
     id: 's1',
     userId: 'u1',
@@ -63,7 +69,6 @@ test('calculateStreaks preserves active streak if today is not yet finished and 
     syncStatus: 'pending' as const,
   };
 
-  // Completed Sat Dec 19, Mon Dec 21, Tue Dec 22. Today is Wed Dec 23 (pending).
   const logs = [
     makeLog('a1', '2026-12-19', 1),
     makeLog('a1', '2026-12-21', 1),
@@ -79,7 +84,6 @@ test('calculateStreaks preserves active streak if today is not yet finished and 
   assert.equal(streaks.currentStreak, 3);
   assert.equal(streaks.longestStreak, 3);
 
-  // Completing today increments currentStreak to 4
   const streaksWithToday = calculateStreaks({
     items: [{ activity, schedule }],
     logs: [...logs, makeLog('a1', '2026-12-23', 1)],
@@ -100,4 +104,60 @@ test('computeDaySummary keeps future dates neutral even when activities exist', 
   });
 
   assert.equal(summary.cellState, 'future');
+});
+
+test('getMonthCalendarCells aligns Monday-first grid and getYearlyContributionGrid builds 12-month grid', () => {
+  const activity = makeDailyActivity('a1', '2026-12-01');
+  const logsByActivity = indexLogsByActivity([makeLog('a1', '2026-12-01', 1)]);
+
+  // Dec 1, 2026 is a Tuesday -> 1 leading empty cell for Monday
+  const monthCells = getMonthCalendarCells({
+    year: 2026,
+    monthIndex: 11,
+    items: [{ activity, schedule: null }],
+    logsByActivity,
+    todayStr: '2026-12-23',
+  });
+  assert.equal(monthCells[0].date, null);
+  assert.equal(monthCells[1].date, '2026-12-01');
+  assert.equal(monthCells[1].summary?.cellState, 'level_4');
+  assert.equal(monthCells.length % 7, 0);
+
+  const yearly = getYearlyContributionGrid({
+    year: 2026,
+    items: [{ activity, schedule: null }],
+    logsByActivity,
+    todayStr: '2026-12-23',
+  });
+  assert.equal(yearly.monthLabels.length, 12);
+  assert.ok(yearly.weeks.length >= 52 && yearly.weeks.length <= 54);
+  assert.equal(yearly.weeks[0].length, 7);
+});
+
+test('computeOverallAnalytics aggregates stats, categories, and charts from actual logs', () => {
+  const act1 = makeDailyActivity('a1', '2026-12-21');
+  const act2 = makeDailyActivity('a2', '2026-12-21');
+  const logs = [
+    makeLog('a1', '2026-12-21', 1),
+    makeLog('a1', '2026-12-22', 1),
+    makeLog('a1', '2026-12-23', 1),
+  ];
+
+  const analytics = computeOverallAnalytics({
+    items: [
+      { activity: act1, schedule: null },
+      { activity: act2, schedule: null },
+    ],
+    logs,
+    categories: [],
+    todayStr: '2026-12-23',
+    selectedYear: 2026,
+  });
+
+  assert.equal(analytics.totalCompleted, 3);
+  assert.equal(analytics.weeklyPerformancePct, 50);
+  assert.equal(analytics.charts.daily.length, 7);
+  assert.equal(analytics.charts.monthly.length, 12);
+  assert.equal(analytics.charts.yearly.length, 4);
+  assert.equal(analytics.activityStats.length, 2);
 });
