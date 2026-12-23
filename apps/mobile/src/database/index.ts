@@ -42,3 +42,15 @@ export {
   getUserSettings,
   updateThemeMode,
 } from './settingsRepository';
+export {
+  applyPulledChanges,
+  getSyncMetadata,
+  listPendingSyncOperations,
+  listSyncConflicts,
+  recordSyncFailure,
+  recordSyncPushResults,
+  resolveConflictKeepLocal,
+  resolveConflictUseServer,
+  type SyncConflictItem,
+  type SyncMetadataState,
+} from './syncRepository';

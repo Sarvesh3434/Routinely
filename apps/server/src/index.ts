@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { createApp } from './app';
 import { loadConfig } from './config/env';
 import { PrismaAuthRepository } from './repositories/authRepository';
+import { PrismaSyncRepository } from './repositories/syncRepository';
 
 async function main() {
   const config = loadConfig();
@@ -9,7 +10,8 @@ async function main() {
   await prisma.$connect();
 
   const authRepo = new PrismaAuthRepository(prisma);
-  const app = createApp({ config, authRepo });
+  const syncRepo = new PrismaSyncRepository(prisma);
+  const app = createApp({ config, authRepo, syncRepo });
 
   const server = app.listen(config.port, () => {
     console.log(`Routinely API listening on port ${config.port}`);

@@ -5,6 +5,9 @@ import type {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
+  SyncPullResponse,
+  SyncPushOperationInput,
+  SyncPushResponse,
   VerifyEmailInput,
 } from '@routinely/shared';
 
@@ -109,6 +112,30 @@ export const authApi = {
 
   getMe(accessToken: string): Promise<{ user: AuthUserDTO }> {
     return requestJson<{ user: AuthUserDTO }>('/auth/me', {
+      method: 'GET',
+      accessToken,
+    });
+  },
+};
+
+export const syncApi = {
+  push(
+    accessToken: string,
+    operations: SyncPushOperationInput[]
+  ): Promise<SyncPushResponse> {
+    return requestJson<SyncPushResponse>('/sync/push', {
+      method: 'POST',
+      accessToken,
+      body: JSON.stringify({ operations }),
+    });
+  },
+
+  pull(
+    accessToken: string,
+    since: string | null
+  ): Promise<SyncPullResponse> {
+    const query = since ? `?since=${encodeURIComponent(since)}` : '';
+    return requestJson<SyncPullResponse>(`/sync/pull${query}`, {
       method: 'GET',
       accessToken,
     });

@@ -31,6 +31,15 @@ import {
   getUserSettings,
   updateThemeMode,
 } from '../database/settingsRepository';
+import {
+  applyPulledChanges,
+  getSyncMetadata,
+  listPendingSyncOperations,
+  listSyncConflicts,
+  recordSyncPushResults,
+  resolveConflictKeepLocal,
+  resolveConflictUseServer,
+} from '../database/syncRepository';
 
 function createInMemoryExecutor(): {
   executor: SQLiteExecutor;
@@ -374,6 +383,163 @@ test('bindCloudAccountToLocalDb preserves local-only data and isolates separate 
     const guestId = await ensureLocalGuestWorkspace(executor, nextId);
     const guestActivities = await listActivitiesWithSchedule(executor, guestId);
     assert.equal(guestActivities.length, 0);
+  } finally {
+    close();
+  }
+});
+
+test('sync outbox causal ordering, conflict resolution, and pulled dirty-row protection', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    const cat = await createCategory(
+      executor,
+      userId,
+      { name: 'Study', color: '#0969DA', icon: 'book' },
+      nextId
+    );
+    const act = await createActivity(
+      executor,
+      userId,
+      {
+        title: 'Read Java',
+        categoryId: cat.id,
+        frequency: 'daily',
+        trackingType: 'numeric',
+        targetValue: 20,
+        targetUnit: 'pages',
+        startDate: '2026-12-23',
+      },
+      nextId
+    );
+    await recordActivityProgress(
+      executor,
+      userId,
+      { activityId: act.activity.id, logDate: '2026-12-23', value: 10 },
+      nextId
+    );
+
+    const pending = await listPendingSyncOperations(executor, userId);
+    assert.ok(pending.length >= 4);
+    const catIdx = pending.findIndex((o) => o.entityType === 'categories');
+    const actIdx = pending.findIndex((o) => o.entityType === 'activities');
+    const logIdx = pending.findIndex((o) => o.entityType === 'activity_logs');
+    assert.ok(catIdx < actIdx && actIdx < logIdx);
+
+    // Simulate conflict on activity push, applied on others
+    await recordSyncPushResults(
+      executor,
+      userId,
+      pending.map((op) =>
+        op.entityType === 'activities'
+          ? {
+              operationId: op.id,
+              idempotencyKey: op.idempotencyKey,
+              entityType: op.entityType,
+              entityId: op.entityId,
+              status: 'conflict' as const,
+              serverVersion: 2,
+              serverRecord: {
+                ...act.activity,
+                title: 'Read Java (Cloud)',
+                version: 2,
+              },
+              reason: 'Server has newer version',
+            }
+          : {
+              operationId: op.id,
+              idempotencyKey: op.idempotencyKey,
+              entityType: op.entityType,
+              entityId: op.entityId,
+              status: 'applied' as const,
+              serverVersion: 1,
+            }
+      )
+    );
+
+    const conflicts = await listSyncConflicts(executor, userId);
+    assert.equal(conflicts.length, 1);
+    assert.equal(conflicts[0].entityId, act.activity.id);
+
+    // Resolving with Keep Mine bumps version past serverVersion and re-enqueues
+    await resolveConflictKeepLocal(executor, userId, conflicts[0], nextId);
+    assert.equal((await listSyncConflicts(executor, userId)).length, 0);
+
+    const afterKeep = await getActivityWithScheduleById(
+      executor,
+      userId,
+      act.activity.id
+    );
+    assert.equal(afterKeep?.activity.version, 3);
+    assert.equal(afterKeep?.activity.syncStatus, 'pending');
+
+    // Pulling remote changes must NOT overwrite local pending activity
+    await applyPulledChanges(
+      executor,
+      userId,
+      {
+        user_settings: [],
+        categories: [],
+        resolutions: [],
+        activities: [
+          {
+            ...act.activity,
+            title: 'Should Not Clobber Pending',
+            version: 2,
+          },
+        ],
+        activity_schedules: [],
+        activity_target_history: [],
+        resolution_activities: [],
+        activity_logs: [],
+        activity_log_revisions: [],
+        notifications: [],
+      },
+      '2026-12-23T12:00:00Z'
+    );
+
+    const stillLocal = await getActivityWithScheduleById(
+      executor,
+      userId,
+      act.activity.id
+    );
+    assert.equal(stillLocal?.activity.title, 'Read Java');
+
+    const meta = await getSyncMetadata(executor, userId);
+    assert.equal(meta?.lastSyncedAt, '2026-12-23T12:00:00Z');
+
+    // Now verify resolveConflictUseServer cleanly applies server record
+    const pendingAfter = await listPendingSyncOperations(executor, userId);
+    const rePush = pendingAfter.find((o) => o.entityId === act.activity.id)!;
+    await recordSyncPushResults(executor, userId, [
+      {
+        operationId: rePush.id,
+        idempotencyKey: rePush.idempotencyKey,
+        entityType: 'activities',
+        entityId: act.activity.id,
+        status: 'conflict',
+        serverVersion: 4,
+        serverRecord: {
+          ...act.activity,
+          title: 'Read Java (Cloud Wins)',
+          version: 4,
+        },
+        reason: 'Remote updated again',
+      },
+    ]);
+    const nextConflicts = await listSyncConflicts(executor, userId);
+    await resolveConflictUseServer(executor, userId, nextConflicts[0]);
+    const cloudChosen = await getActivityWithScheduleById(
+      executor,
+      userId,
+      act.activity.id
+    );
+    assert.equal(cloudChosen?.activity.title, 'Read Java (Cloud Wins)');
+    assert.equal(cloudChosen?.activity.syncStatus, 'synced');
   } finally {
     close();
   }
