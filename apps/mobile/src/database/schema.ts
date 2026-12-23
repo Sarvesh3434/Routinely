@@ -1,0 +1,251 @@
+export interface Migration {
+  version: number;
+  name: string;
+  statements: string[];
+}
+
+export const INITIAL_PRAGMAS = [
+  'PRAGMA journal_mode = WAL;',
+  'PRAGMA foreign_keys = ON;',
+];
+
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    name: 'initial_offline_first_schema',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY NOT NULL,
+        email TEXT,
+        display_name TEXT NOT NULL,
+        avatar_url TEXT,
+        is_local_only INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS user_settings (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL UNIQUE,
+        theme_mode TEXT NOT NULL DEFAULT 'system' CHECK (theme_mode IN ('light', 'dark', 'system')),
+        week_starts_on INTEGER NOT NULL DEFAULT 1,
+        daily_reminder_enabled INTEGER NOT NULL DEFAULT 0,
+        daily_reminder_time TEXT,
+        timezone TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS categories (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS activities (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        category_id TEXT,
+        title TEXT NOT NULL,
+        description TEXT,
+        frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'weekly', 'monthly', 'yearly')),
+        tracking_type TEXT NOT NULL CHECK (tracking_type IN ('checkbox', 'quantity', 'duration', 'numeric', 'count')),
+        target_value REAL NOT NULL DEFAULT 1,
+        target_unit TEXT NOT NULL DEFAULT 'times',
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'archived')),
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        color TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS activity_schedules (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        activity_id TEXT NOT NULL,
+        weekdays_json TEXT NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
+        interval_count INTEGER NOT NULL DEFAULT 1,
+        day_of_month INTEGER,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS activity_target_history (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        activity_id TEXT NOT NULL,
+        target_value REAL NOT NULL,
+        target_unit TEXT NOT NULL,
+        effective_from TEXT NOT NULL,
+        effective_to TEXT,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS activity_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        activity_id TEXT NOT NULL,
+        log_date TEXT NOT NULL,
+        value REAL NOT NULL DEFAULT 0,
+        target_value_snapshot REAL NOT NULL DEFAULT 1,
+        target_unit_snapshot TEXT NOT NULL DEFAULT 'times',
+        is_completed INTEGER NOT NULL DEFAULT 0,
+        note TEXT,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_activity_logs_unique_day
+        ON activity_logs (activity_id, log_date)
+        WHERE deleted_at IS NULL;`,
+
+      `CREATE TABLE IF NOT EXISTS activity_log_revisions (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        activity_log_id TEXT NOT NULL,
+        previous_value REAL NOT NULL,
+        new_value REAL NOT NULL,
+        previous_completed INTEGER NOT NULL,
+        new_completed INTEGER NOT NULL,
+        reason TEXT,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (activity_log_id) REFERENCES activity_logs(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS resolutions (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT,
+        target_date TEXT,
+        target_value REAL NOT NULL DEFAULT 100,
+        target_unit TEXT NOT NULL DEFAULT '%',
+        current_value REAL NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'archived')),
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS resolution_activities (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        resolution_id TEXT NOT NULL,
+        activity_id TEXT NOT NULL,
+        weight REAL NOT NULL DEFAULT 1,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (resolution_id) REFERENCES resolutions(id) ON DELETE CASCADE,
+        FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_resolution_activities_unique
+        ON resolution_activities (resolution_id, activity_id)
+        WHERE deleted_at IS NULL;`,
+
+      `CREATE TABLE IF NOT EXISTS notifications (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        activity_id TEXT,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        time_of_day TEXT NOT NULL,
+        weekdays_json TEXT NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        local_notification_id TEXT,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS sync_metadata (
+        user_id TEXT PRIMARY KEY NOT NULL,
+        last_synced_at TEXT,
+        last_sync_attempt_at TEXT,
+        last_sync_error TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE TABLE IF NOT EXISTS sync_operations (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('create', 'update', 'delete')),
+        payload_json TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_flight', 'failed', 'completed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );`,
+
+      `CREATE INDEX IF NOT EXISTS idx_categories_user ON categories (user_id, deleted_at);`,
+      `CREATE INDEX IF NOT EXISTS idx_activities_user_status ON activities (user_id, status, deleted_at);`,
+      `CREATE INDEX IF NOT EXISTS idx_activity_schedules_activity ON activity_schedules (activity_id, deleted_at);`,
+      `CREATE INDEX IF NOT EXISTS idx_activity_logs_user_date ON activity_logs (user_id, log_date, deleted_at);`,
+      `CREATE INDEX IF NOT EXISTS idx_sync_operations_queue ON sync_operations (user_id, status, created_at);`,
+    ],
+  },
+];
