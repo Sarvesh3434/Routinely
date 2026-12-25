@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import { createNotificationRuleInputSchema } from '@routinely/shared';
 import { Card, ScreenContainer } from '../src/components';
 import { useActivities } from '../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../src/theme';
+import { confirmAction } from '../src/utils/alerts';
 
 const WEEKDAYS = [
   { value: 1, label: 'M' },
@@ -95,14 +95,13 @@ export default function RemindersScreen() {
   };
 
   const confirmDelete = (id: string, ruleTitle: string) => {
-    Alert.alert('Delete Reminder', `Remove "${ruleTitle}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => void removeReminder(id),
-      },
-    ]);
+    confirmAction({
+      title: 'Delete Reminder',
+      message: `Remove "${ruleTitle}"?`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: () => void removeReminder(id),
+    });
   };
 
   const formatWeekdays = (days: number[]): string => {

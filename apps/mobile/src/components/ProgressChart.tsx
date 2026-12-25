@@ -32,11 +32,15 @@ const RANGES: { value: ChartRange; label: string }[] = [
 export function ProgressChart({ charts }: ProgressChartProps) {
   const { colors } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const [range, setRange] = useState<ChartRange>('daily');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const data = charts[range];
-  const chartWidth = Math.max(240, windowWidth - spacing.lg * 4);
+  const chartWidth = Math.max(
+    240,
+    measuredWidth ?? Math.min(640, windowWidth - spacing.lg * 4)
+  );
   const chartHeight = 148;
   const plotTop = 14;
   const plotBottom = 118;
@@ -106,72 +110,99 @@ export function ProgressChart({ charts }: ProgressChartProps) {
         })}
       </View>
 
-      <Svg width={chartWidth} height={chartHeight}>
-        {[0, 50, 100].map((tick) => {
-          const y = plotBottom - (tick / 100) * plotHeight;
-          return (
-            <React.Fragment key={tick}>
-              <Line
-                x1={leftAxisWidth}
-                y1={y}
-                x2={chartWidth - 4}
-                y2={y}
-                stroke={colors.borderSubtle}
-                strokeDasharray="3,3"
-                strokeWidth={1}
-              />
-              <SvgText
-                x={0}
-                y={y + 4}
-                fontSize={10}
-                fill={colors.textMuted}
-              >
-                {tick}%
-              </SvgText>
-            </React.Fragment>
-          );
-        })}
+      <View
+        style={styles.chartWrapper}
+        onLayout={(e) => {
+          const nextWidth = Math.floor(e.nativeEvent.layout.width);
+          if (nextWidth > 0 && nextWidth !== measuredWidth) {
+            setMeasuredWidth(nextWidth);
+          }
+        }}
+      >
+        <Svg width={chartWidth} height={chartHeight}>
+          {[0, 50, 100].map((tick) => {
+            const y = plotBottom - (tick / 100) * plotHeight;
+            return (
+              <React.Fragment key={tick}>
+                <Line
+                  x1={leftAxisWidth}
+                  y1={y}
+                  x2={chartWidth - 4}
+                  y2={y}
+                  stroke={colors.borderSubtle}
+                  strokeDasharray="3,3"
+                  strokeWidth={1}
+                />
+                <SvgText
+                  x={0}
+                  y={y + 4}
+                  fontSize={10}
+                  fill={colors.textMuted}
+                >
+                  {tick}%
+                </SvgText>
+              </React.Fragment>
+            );
+          })}
 
-        {data.map((point, index) => {
-          const barHeight = Math.max(
-            point.value > 0 ? 4 : 2,
-            (point.value / 100) * plotHeight
-          );
-          const x =
-            leftAxisWidth + index * slotWidth + (slotWidth - barWidth) / 2;
-          const y = plotBottom - barHeight;
-          const isSelected = selectedIndex === index;
-          const barFill =
-            point.value === 0
-              ? colors.surfaceSubtle
-              : isSelected
-                ? colors.success
-                : colors.accent;
+          {data.map((point, index) => {
+            const barHeight = Math.max(
+              point.value > 0 ? 4 : 2,
+              (point.value / 100) * plotHeight
+            );
+            const x =
+              leftAxisWidth + index * slotWidth + (slotWidth - barWidth) / 2;
+            const y = plotBottom - barHeight;
+            const isSelected = selectedIndex === index;
+            const barFill =
+              point.value === 0
+                ? colors.surfaceSubtle
+                : isSelected
+                  ? colors.success
+                  : colors.accent;
 
-          return (
-            <React.Fragment key={`${range}-${point.label}-${index}`}>
-              <Rect
-                x={x}
-                y={y}
-                width={barWidth}
-                height={barHeight}
-                rx={4}
-                fill={barFill}
-                onPress={() => setSelectedIndex(index)}
-              />
-              <SvgText
-                x={x + barWidth / 2}
-                y={chartHeight - 8}
-                fontSize={data.length > 10 ? 9 : 10}
-                fill={isSelected ? colors.textPrimary : colors.textMuted}
-                textAnchor="middle"
-              >
-                {point.label}
-              </SvgText>
-            </React.Fragment>
-          );
-        })}
-      </Svg>
+            return (
+              <React.Fragment key={`${range}-${point.label}-${index}`}>
+                <Rect
+                  x={x}
+                  y={y}
+                  width={barWidth}
+                  height={barHeight}
+                  rx={4}
+                  fill={barFill}
+                />
+                <SvgText
+                  x={x + barWidth / 2}
+                  y={chartHeight - 8}
+                  fontSize={data.length > 10 ? 9 : 10}
+                  fill={isSelected ? colors.textPrimary : colors.textMuted}
+                  textAnchor="middle"
+                >
+                  {point.label}
+                </SvgText>
+              </React.Fragment>
+            );
+          })}
+        </Svg>
+
+        {/* Cross-platform tap overlay (avoids react-native-svg WebShape touchable crash on React 19) */}
+        <View
+          style={[
+            styles.tapOverlay,
+            { left: leftAxisWidth, width: plotWidth, height: chartHeight },
+          ]}
+        >
+          {data.map((point, index) => (
+            <Pressable
+              key={`tap-${range}-${point.label}-${index}`}
+              onPress={() => setSelectedIndex(index)}
+              accessibilityRole="button"
+              accessibilityLabel={`${point.label}: ${point.value}%`}
+              style={styles.tapSlot}
+            />
+          ))}
+        </View>
+      </View>
     </Card>
   );
 }
@@ -198,5 +229,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'transparent',
+  },
+  chartWrapper: {
+    position: 'relative',
+    width: '100%',
+  },
+  tapOverlay: {
+    position: 'absolute',
+    top: 0,
+    flexDirection: 'row',
+  },
+  tapSlot: {
+    flex: 1,
+    height: '100%',
   },
 });

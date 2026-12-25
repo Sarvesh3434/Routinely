@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Edit3, Plus, Target, Trash2 } from 'lucide-react-native';
 import { toLocalDateString } from '@routinely/shared';
 import { Card, ScreenContainer } from '../../src/components';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
+import { confirmAction } from '../../src/utils/alerts';
 
 export default function ResolutionsListScreen() {
   const { colors } = useTheme();
@@ -24,14 +25,13 @@ export default function ResolutionsListScreen() {
   );
 
   const confirmDelete = (id: string, title: string) => {
-    Alert.alert('Delete Resolution', `Delete "${title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => void removeResolution(id),
-      },
-    ]);
+    confirmAction({
+      title: 'Delete Resolution',
+      message: `Delete "${title}"?`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: () => void removeResolution(id),
+    });
   };
 
   return (

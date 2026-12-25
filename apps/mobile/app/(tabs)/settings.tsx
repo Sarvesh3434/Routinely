@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import {
   AlertTriangle,
@@ -28,6 +28,7 @@ import {
   buildLogsCsv,
   exportAndShareTextFile,
 } from '../../src/utils/exportData';
+import { showNotice } from '../../src/utils/alerts';
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: typeof Sun }[] = [
   { value: 'system', label: 'System', Icon: Smartphone },
@@ -77,7 +78,7 @@ export default function SettingsScreen() {
     const trimmed = displayNameDraft.trim();
     if (!trimmed) return;
     await saveDisplayName(trimmed);
-    Alert.alert('Saved', 'Display name updated locally.');
+    showNotice('Saved', 'Display name updated locally.');
   };
 
   const handleExport = async (format: 'json' | 'csv') => {
@@ -110,7 +111,7 @@ export default function SettingsScreen() {
         });
       }
     } catch (err) {
-      Alert.alert(
+      showNotice(
         'Export Failed',
         err instanceof Error ? err.message : 'Unable to export data'
       );

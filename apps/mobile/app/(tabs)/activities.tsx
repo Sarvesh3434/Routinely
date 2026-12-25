@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,6 +18,7 @@ import {
 import type { ActivityWithSchedule } from '../../src/database';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
+import { confirmAction } from '../../src/utils/alerts';
 
 const STATUS_TABS: { value: ActivityStatus; label: string }[] = [
   { value: 'active', label: 'Active' },
@@ -76,18 +76,13 @@ export default function ActivitiesScreen() {
   };
 
   const confirmDelete = (item: ActivityWithSchedule) => {
-    Alert.alert(
-      'Delete Activity',
-      `Delete "${item.activity.title}"? Historical records will stay isolated from active tracking.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => void removeActivity(item.activity.id),
-        },
-      ]
-    );
+    confirmAction({
+      title: 'Delete Activity',
+      message: `Delete "${item.activity.title}"? Historical records will stay isolated from active tracking.`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: () => void removeActivity(item.activity.id),
+    });
   };
 
   const modalProgress = modalItem
