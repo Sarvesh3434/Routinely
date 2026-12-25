@@ -1,4 +1,9 @@
-import type { ThemeMode, UserProfile, UserSettings } from '@routinely/shared';
+import type {
+  AccentTheme,
+  ThemeMode,
+  UserProfile,
+  UserSettings,
+} from '@routinely/shared';
 import type { SQLiteExecutor } from './bootstrap';
 import { enqueueSyncOperation } from './outbox';
 
@@ -16,6 +21,7 @@ interface UserSettingsRow {
   id: string;
   user_id: string;
   theme_mode: ThemeMode;
+  accent_theme?: AccentTheme;
   week_starts_on: number;
   daily_reminder_enabled: number;
   daily_reminder_time: string | null;
@@ -44,6 +50,7 @@ function mapUserSettingsRow(row: UserSettingsRow): UserSettings {
     id: row.id,
     userId: row.user_id,
     themeMode: row.theme_mode,
+    accentTheme: row.accent_theme ?? 'ocean',
     weekStartsOn: 1,
     dailyReminderEnabled: row.daily_reminder_enabled === 1,
     dailyReminderTime: row.daily_reminder_time,
@@ -78,10 +85,10 @@ export async function getUserSettings(
   return row ? mapUserSettingsRow(row) : null;
 }
 
-export async function updateThemeMode(
+async function patchUserSettings(
   db: SQLiteExecutor,
   userId: string,
-  themeMode: ThemeMode,
+  patch: Partial<Pick<UserSettings, 'themeMode' | 'accentTheme'>>,
   generateId: () => string
 ): Promise<UserSettings | null> {
   const current = await getUserSettings(db, userId);
@@ -91,20 +98,21 @@ export async function updateThemeMode(
 
   const now = new Date().toISOString();
   const nextVersion = current.version + 1;
-  const updatedPayload = {
+  const updatedPayload: UserSettings = {
     ...current,
-    themeMode,
+    ...patch,
     version: nextVersion,
     updatedAt: now,
-    syncStatus: 'pending' as const,
+    syncStatus: 'pending',
   };
 
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `UPDATE user_settings
-       SET theme_mode = ?, version = ?, updated_at = ?, sync_status = 'pending'
+       SET theme_mode = ?, accent_theme = ?, version = ?, updated_at = ?, sync_status = 'pending'
        WHERE id = ? AND user_id = ?`,
-      themeMode,
+      updatedPayload.themeMode,
+      updatedPayload.accentTheme,
       nextVersion,
       now,
       current.id,
@@ -123,6 +131,24 @@ export async function updateThemeMode(
   });
 
   return updatedPayload;
+}
+
+export function updateThemeMode(
+  db: SQLiteExecutor,
+  userId: string,
+  themeMode: ThemeMode,
+  generateId: () => string
+): Promise<UserSettings | null> {
+  return patchUserSettings(db, userId, { themeMode }, generateId);
+}
+
+export function updateAccentTheme(
+  db: SQLiteExecutor,
+  userId: string,
+  accentTheme: AccentTheme,
+  generateId: () => string
+): Promise<UserSettings | null> {
+  return patchUserSettings(db, userId, { accentTheme }, generateId);
 }
 
 export async function updateDisplayName(

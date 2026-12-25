@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Flame, Plus, PlusCircle, Target } from 'lucide-react-native';
+import { Flame, Plus, PlusCircle, Target, User } from 'lucide-react-native';
 import {
   addDays,
   calculateStreaks,
@@ -179,19 +179,35 @@ export default function HomeScreen() {
             {greeting}
           </Text>
         </View>
-        <View
-          style={[
-            styles.streakBadge,
-            {
-              backgroundColor: colors.accentSoft,
-              borderColor: colors.borderSubtle,
-            },
-          ]}
-        >
-          <Flame size={16} color={colors.accent} />
-          <Text style={[typography.caption, { color: colors.accent }]}>
-            {streaks.currentStreak}d streak
-          </Text>
+        <View style={styles.headerRight}>
+          <View
+            style={[
+              styles.streakBadge,
+              {
+                backgroundColor: colors.accentSoft,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <Flame size={16} color={colors.accent} />
+            <Text style={[typography.caption, { color: colors.accent }]}>
+              {streaks.currentStreak}d streak
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => router.push('/profile')}
+            accessibilityLabel="Open profile"
+            accessibilityRole="button"
+            style={[
+              styles.profileBtn,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <User size={18} color={colors.textPrimary} />
+          </Pressable>
         </View>
       </View>
 
@@ -382,6 +398,19 @@ const styles = StyleSheet.create({
   headerText: {
     flex: 1,
     gap: 2,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  profileBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   streakBadge: {
     flexDirection: 'row',

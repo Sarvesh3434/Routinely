@@ -248,4 +248,11 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_sync_operations_queue ON sync_operations (user_id, status, created_at);`,
     ],
   },
+  {
+    version: 2,
+    name: 'add_accent_theme_preference',
+    statements: [
+      `ALTER TABLE user_settings ADD COLUMN accent_theme TEXT NOT NULL DEFAULT 'ocean';`,
+    ],
+  },
 ];

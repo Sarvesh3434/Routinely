@@ -40,6 +40,7 @@ export interface AuthRepository {
     passwordHash: string | null;
     googleSub?: string | null;
     displayName: string;
+    avatarUrl?: string | null;
     emailVerified?: boolean;
   }): Promise<StoredUser>;
   markEmailVerified(userId: string): Promise<void>;
@@ -91,6 +92,7 @@ export class PrismaAuthRepository implements AuthRepository {
     passwordHash: string | null;
     googleSub?: string | null;
     displayName: string;
+    avatarUrl?: string | null;
     emailVerified?: boolean;
   }): Promise<StoredUser> {
     return this.prisma.$transaction(async (tx) => {
@@ -100,6 +102,7 @@ export class PrismaAuthRepository implements AuthRepository {
           passwordHash: params.passwordHash,
           googleSub: params.googleSub ?? null,
           displayName: params.displayName,
+          avatarUrl: params.avatarUrl ?? null,
           emailVerified: params.emailVerified ?? false,
         },
       });

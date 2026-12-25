@@ -6,11 +6,17 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import type { ThemeMode, UserProfile, UserSettings } from '@routinely/shared';
+import type {
+  AccentTheme,
+  ThemeMode,
+  UserProfile,
+  UserSettings,
+} from '@routinely/shared';
 import {
   getDatabaseContext,
   getUserProfile,
   getUserSettings,
+  updateAccentTheme,
   updateDisplayName,
   updateThemeMode,
 } from '../database';
@@ -26,6 +32,7 @@ export interface AppBootstrapContextValue {
   pendingSyncCount: number;
   refresh: () => Promise<void>;
   persistThemeMode: (mode: ThemeMode) => Promise<void>;
+  persistAccentTheme: (accent: AccentTheme) => Promise<void>;
   saveDisplayName: (name: string) => Promise<void>;
 }
 
@@ -99,6 +106,23 @@ export function AppBootstrapProvider({
     [pendingSyncCount, userId]
   );
 
+  const persistAccentTheme = useCallback(
+    async (accent: AccentTheme) => {
+      if (!userId) return;
+      const { db } = await getDatabaseContext();
+      const updated = await updateAccentTheme(db, userId, accent, generateUuid);
+      if (updated) {
+        const syncRow = await db.getFirstAsync<{ total: number }>(
+          "SELECT COUNT(*) as total FROM sync_operations WHERE user_id = ? AND status IN ('pending', 'failed')",
+          userId
+        );
+        setSettings(updated);
+        setPendingSyncCount(syncRow?.total ?? pendingSyncCount);
+      }
+    },
+    [pendingSyncCount, userId]
+  );
+
   const saveDisplayName = useCallback(
     async (name: string) => {
       if (!userId) return;
@@ -120,6 +144,7 @@ export function AppBootstrapProvider({
       pendingSyncCount,
       refresh,
       persistThemeMode,
+      persistAccentTheme,
       saveDisplayName,
     }),
     [
@@ -132,6 +157,7 @@ export function AppBootstrapProvider({
       pendingSyncCount,
       refresh,
       persistThemeMode,
+      persistAccentTheme,
       saveDisplayName,
     ]
   );

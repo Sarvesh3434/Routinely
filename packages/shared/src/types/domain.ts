@@ -2,6 +2,8 @@ export type UUID = string;
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type AccentTheme = 'emerald' | 'ocean' | 'coral' | 'violet' | 'teal';
+
 export type ActivityFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 export type TrackingType =
@@ -50,6 +52,7 @@ export interface UserProfile {
 
 export interface UserSettings extends BaseSyncEntity {
   themeMode: ThemeMode;
+  accentTheme: AccentTheme;
   weekStartsOn: 1; // 1 = Monday
   dailyReminderEnabled: boolean;
   dailyReminderTime: string | null; // HH:mm

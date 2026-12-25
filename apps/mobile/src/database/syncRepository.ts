@@ -286,11 +286,12 @@ async function upsertPulledRecord(
     case 'user_settings':
       await db.runAsync(
         `INSERT INTO user_settings (
-          id, user_id, theme_mode, week_starts_on, daily_reminder_enabled,
+          id, user_id, theme_mode, accent_theme, week_starts_on, daily_reminder_enabled,
           daily_reminder_time, timezone, version, created_at, updated_at, deleted_at, sync_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
         ON CONFLICT(user_id) DO UPDATE SET
           theme_mode = excluded.theme_mode,
+          accent_theme = excluded.accent_theme,
           week_starts_on = excluded.week_starts_on,
           daily_reminder_enabled = excluded.daily_reminder_enabled,
           daily_reminder_time = excluded.daily_reminder_time,
@@ -302,6 +303,7 @@ async function upsertPulledRecord(
         id,
         userId,
         String(r.themeMode ?? 'system'),
+        String(r.accentTheme ?? 'ocean'),
         Number(r.weekStartsOn ?? 1),
         r.dailyReminderEnabled ? 1 : 0,
         typeof r.dailyReminderTime === 'string' ? r.dailyReminderTime : null,

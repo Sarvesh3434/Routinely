@@ -287,6 +287,7 @@ export class AuthService {
       email?: string;
       email_verified?: string;
       name?: string;
+      picture?: string;
     };
 
     if (
@@ -308,6 +309,7 @@ export class AuthService {
         passwordHash: null,
         googleSub: payload.sub,
         displayName: payload.name || normalizedEmail.split('@')[0],
+        avatarUrl: payload.picture ?? null,
         emailVerified: payload.email_verified === 'true',
       });
     }

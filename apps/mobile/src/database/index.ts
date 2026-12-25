@@ -55,6 +55,7 @@ export { INITIAL_PRAGMAS, MIGRATIONS, type Migration } from './schema';
 export {
   getUserProfile,
   getUserSettings,
+  updateAccentTheme,
   updateDisplayName,
   updateThemeMode,
 } from './settingsRepository';

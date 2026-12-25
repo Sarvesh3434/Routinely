@@ -13,14 +13,22 @@ import { SyncProvider } from '../src/hooks/SyncContext';
 import { ThemeProvider, useTheme } from '../src/theme';
 
 function RootNavigator() {
-  const { resolvedScheme, colors, setMode } = useTheme();
+  const { resolvedScheme, colors, setMode, setAccentTheme } = useTheme();
   const bootstrap = useAppBootstrap();
 
   useEffect(() => {
     if (bootstrap.settings?.themeMode) {
       setMode(bootstrap.settings.themeMode);
     }
-  }, [bootstrap.settings?.themeMode, setMode]);
+    if (bootstrap.settings?.accentTheme) {
+      setAccentTheme(bootstrap.settings.accentTheme);
+    }
+  }, [
+    bootstrap.settings?.themeMode,
+    bootstrap.settings?.accentTheme,
+    setMode,
+    setAccentTheme,
+  ]);
 
   if (!bootstrap.ready) {
     return (
@@ -110,6 +118,13 @@ function RootNavigator() {
               options={{
                 headerShown: true,
                 title: 'Reminders',
+              }}
+            />
+            <Stack.Screen
+              name="profile"
+              options={{
+                headerShown: true,
+                title: 'Profile',
               }}
             />
           </Stack>

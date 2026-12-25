@@ -71,6 +71,7 @@ model UserSettings {
   id                   String    @id @db.Uuid
   userId               String    @unique @map("user_id") @db.Uuid
   themeMode            String    @default("system") @map("theme_mode")
+  accentTheme          String    @default("ocean") @map("accent_theme")
   weekStartsOn         Int       @default(1) @map("week_starts_on")
   dailyReminderEnabled Boolean   @default(false) @map("daily_reminder_enabled")
   dailyReminderTime    String?   @map("daily_reminder_time")

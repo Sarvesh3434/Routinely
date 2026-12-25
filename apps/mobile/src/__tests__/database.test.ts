@@ -43,6 +43,7 @@ import {
 import {
   getUserProfile,
   getUserSettings,
+  updateAccentTheme,
   updateThemeMode,
 } from '../database/settingsRepository';
 import {
@@ -142,6 +143,7 @@ test('runMigrations creates schema idempotently and bootstraps local workspace',
     const settings = await getUserSettings(executor, userId);
     assert.ok(settings);
     assert.equal(settings.themeMode, 'system');
+    assert.equal(settings.accentTheme, 'ocean');
     assert.equal(settings.weekStartsOn, 1);
 
     const categories = await listCategories(executor, userId);
@@ -177,6 +179,12 @@ test('updateThemeMode updates settings, bumps version, and enqueues sync operati
     assert.equal(ops.length, 1);
     assert.equal(ops[0].entity_type, 'user_settings');
     assert.equal(ops[0].action, 'update');
+
+    const withAccent = await updateAccentTheme(executor, userId, 'violet', nextId);
+    assert.ok(withAccent);
+    assert.equal(withAccent.accentTheme, 'violet');
+    assert.equal(withAccent.version, 3);
+    assert.equal(withAccent.syncStatus, 'pending');
   } finally {
     close();
   }

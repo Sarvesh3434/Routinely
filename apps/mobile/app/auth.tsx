@@ -10,6 +10,7 @@ import {
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '../src/components';
+import { GoogleOAuthButton } from '../src/components/GoogleOAuthButton';
 import { useAuth } from '../src/hooks/AuthContext';
 import { ApiError } from '../src/services/apiClient';
 import { radius, spacing, typography, useTheme } from '../src/theme';
@@ -21,6 +22,7 @@ export default function AuthScreen() {
   const {
     signIn,
     signUp,
+    signInWithGoogle,
     verifyEmail,
     resendVerification,
     forgotPassword,
@@ -172,9 +174,50 @@ export default function AuthScreen() {
               { color: colors.textSecondary, marginTop: 4, marginBottom: 12 },
             ]}
           >
-            Your local offline habits and logs stay preserved when connecting a
-            new account.
+            View and edit your tasks offline anytime; connecting an account
+            syncs your progress across devices automatically.
           </Text>
+
+          {mode === 'register' || mode === 'login' ? (
+            <View style={{ marginBottom: spacing.md }}>
+              <GoogleOAuthButton
+                disabled={submitting}
+                onIdToken={async (idToken) => {
+                  setError(null);
+                  setSubmitting(true);
+                  try {
+                    await signInWithGoogle(idToken);
+                    router.back();
+                  } catch (err) {
+                    setError(
+                      err instanceof ApiError || err instanceof Error
+                        ? err.message
+                        : 'Google sign-in failed'
+                    );
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+              />
+              <View style={styles.dividerRow}>
+                <View
+                  style={[
+                    styles.dividerLine,
+                    { backgroundColor: colors.borderSubtle },
+                  ]}
+                />
+                <Text style={[typography.micro, { color: colors.textMuted }]}>
+                  OR WITH EMAIL
+                </Text>
+                <View
+                  style={[
+                    styles.dividerLine,
+                    { backgroundColor: colors.borderSubtle },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : null}
 
           {mode === 'register' ? (
             <>
@@ -388,5 +431,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginTop: spacing.md,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
   },
 });

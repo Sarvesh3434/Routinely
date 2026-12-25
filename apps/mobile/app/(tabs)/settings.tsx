@@ -4,11 +4,13 @@ import { router } from 'expo-router';
 import {
   AlertTriangle,
   Bell,
+  ChevronRight,
   Cloud,
   Database,
   Download,
   LogOut,
   Moon,
+  Palette,
   RefreshCw,
   ShieldCheck,
   Smartphone,
@@ -16,13 +18,19 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react-native';
-import type { ThemeMode } from '@routinely/shared';
+import type { AccentTheme, ThemeMode } from '@routinely/shared';
 import { Card, ScreenContainer } from '../../src/components';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { useAppBootstrap } from '../../src/hooks/AppBootstrapContext';
 import { useAuth } from '../../src/hooks/AuthContext';
 import { useSync } from '../../src/hooks/SyncContext';
-import { radius, spacing, typography, useTheme } from '../../src/theme';
+import {
+  ACCENT_PALETTES,
+  radius,
+  spacing,
+  typography,
+  useTheme,
+} from '../../src/theme';
 import {
   buildExportJson,
   buildLogsCsv,
@@ -37,13 +45,14 @@ const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: typeof Sun }[] = [
 ];
 
 export default function SettingsScreen() {
-  const { colors, mode, setMode } = useTheme();
+  const { colors, mode, accentTheme, setMode, setAccentTheme } = useTheme();
   const {
     userId,
     profile,
     pendingSyncCount,
     categoryCount,
     persistThemeMode,
+    persistAccentTheme,
     saveDisplayName,
   } = useAppBootstrap();
   const { hasSessionTokens, signOut } = useAuth();
@@ -72,6 +81,11 @@ export default function SettingsScreen() {
   const handleSelectTheme = async (nextMode: ThemeMode) => {
     setMode(nextMode);
     await persistThemeMode(nextMode);
+  };
+
+  const handleSelectAccent = async (nextAccent: AccentTheme) => {
+    setAccentTheme(nextAccent);
+    await persistAccentTheme(nextAccent);
   };
 
   const handleSaveName = async () => {
@@ -149,10 +163,26 @@ export default function SettingsScreen() {
             </Text>
             <Text style={[typography.caption, { color: colors.textSecondary }]}>
               {isSignedInCloud
-                ? `${profile?.email ?? 'Authenticated'} · Offline session retained in SecureStore`
-                : 'Using Routinely offline without an account. Connect anytime to sync to the cloud.'}
+                ? `${profile?.email ?? 'Authenticated'} · Works offline anytime & syncs automatically`
+                : 'Works offline on your device without internet. Sign in with Google or email to sync.'}
             </Text>
           </View>
+          <Pressable
+            onPress={() => router.push('/profile')}
+            accessibilityLabel="View Profile"
+            style={[
+              styles.profileLinkBtn,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <Text style={[typography.micro, { color: colors.accent }]}>
+              Profile
+            </Text>
+            <ChevronRight size={14} color={colors.accent} />
+          </Pressable>
         </View>
 
         <View style={styles.nameEditRow}>
@@ -226,7 +256,7 @@ export default function SettingsScreen() {
             style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
           >
             <Text style={[typography.bodyMedium, { color: colors.accentText }]}>
-              Sign In or Create Cloud Account
+              Sign In with Google or Email
             </Text>
           </Pressable>
         )}
@@ -434,6 +464,62 @@ export default function SettingsScreen() {
               </Pressable>
             );
           })}
+        </View>
+
+        <View
+          style={[
+            styles.paletteSection,
+            { borderTopColor: colors.borderSubtle },
+          ]}
+        >
+          <View style={styles.paletteHeader}>
+            <Palette size={16} color={colors.accent} />
+            <Text style={[typography.bodyMedium, { color: colors.textPrimary }]}>
+              Color Palette
+            </Text>
+          </View>
+          <View style={styles.paletteGrid}>
+            {ACCENT_PALETTES.map((palette) => {
+              const selected = accentTheme === palette.id;
+              return (
+                <Pressable
+                  key={palette.id}
+                  onPress={() => void handleSelectAccent(palette.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.paletteChip,
+                    {
+                      backgroundColor: selected
+                        ? colors.accentSoft
+                        : colors.surfaceSubtle,
+                      borderColor: selected
+                        ? colors.accent
+                        : colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.paletteSwatch,
+                      { backgroundColor: palette.swatch },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      typography.caption,
+                      {
+                        color: selected ? colors.accent : colors.textPrimary,
+                        fontWeight: selected ? '700' : '500',
+                      },
+                    ]}
+                  >
+                    {palette.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       </Card>
 
@@ -655,5 +741,44 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  profileLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  paletteSection: {
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    gap: spacing.sm,
+  },
+  paletteHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  paletteGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  paletteChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 4,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  paletteSwatch: {
+    width: 14,
+    height: 14,
+    borderRadius: radius.full,
   },
 });

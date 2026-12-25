@@ -143,6 +143,7 @@ export class PrismaSyncRepository implements SyncRepository {
               id: op.entityId,
               userId,
               themeMode: String(p.themeMode ?? 'system'),
+              accentTheme: String(p.accentTheme ?? 'ocean'),
               weekStartsOn: Number(p.weekStartsOn ?? 1),
               dailyReminderEnabled: Boolean(p.dailyReminderEnabled),
               dailyReminderTime:
@@ -155,6 +156,7 @@ export class PrismaSyncRepository implements SyncRepository {
             },
             update: {
               themeMode: String(p.themeMode ?? 'system'),
+              accentTheme: String(p.accentTheme ?? 'ocean'),
               weekStartsOn: Number(p.weekStartsOn ?? 1),
               dailyReminderEnabled: Boolean(p.dailyReminderEnabled),
               dailyReminderTime:
