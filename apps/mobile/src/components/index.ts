@@ -1,3 +1,9 @@
+export {
+  AnimatedProgressBar,
+  FadeSlideIn,
+  PulsingDot,
+  ScalePressable,
+} from './AnimatedPrimitives';
 export { ActivityCard } from './ActivityCard';
 export {
   ActivityForm,

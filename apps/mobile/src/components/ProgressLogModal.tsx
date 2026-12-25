@@ -7,8 +7,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import type { Activity, PeriodProgress } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
+import { AnimatedProgressBar, ScalePressable } from './AnimatedPrimitives';
 
 interface ProgressLogModalProps {
   visible: boolean;
@@ -31,18 +38,40 @@ export function ProgressLogModal({
   const [valueStr, setValueStr] = useState('0');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const sheetScale = useSharedValue(0.94);
+  const sheetTranslateY = useSharedValue(18);
+  const sheetOpacity = useSharedValue(0);
 
   useEffect(() => {
     if (visible && progress) {
       setValueStr(String(progress.todayValue));
       setNote(progress.todayLog?.note ?? '');
+      sheetOpacity.value = withTiming(1, { duration: 180 });
+      sheetScale.value = withSpring(1, { damping: 18, stiffness: 260 });
+      sheetTranslateY.value = withSpring(0, { damping: 20, stiffness: 240 });
+    } else {
+      sheetOpacity.value = 0;
+      sheetScale.value = 0.94;
+      sheetTranslateY.value = 18;
     }
-  }, [visible, progress]);
+  }, [visible, progress, sheetOpacity, sheetScale, sheetTranslateY]);
+
+  const sheetAnimStyle = useAnimatedStyle(() => ({
+    opacity: sheetOpacity.value,
+    transform: [
+      { translateY: sheetTranslateY.value },
+      { scale: sheetScale.value },
+    ],
+  }));
 
   if (!activity || !progress) return null;
 
   const currentNumeric = Number(valueStr);
   const safeCurrent = Number.isFinite(currentNumeric) ? currentNumeric : 0;
+  const previewPct =
+    activity.targetValue > 0
+      ? Math.min(100, Math.round((safeCurrent / activity.targetValue) * 100))
+      : 0;
 
   const applyDelta = (delta: number) => {
     const next = Math.max(0, Number((safeCurrent + delta).toFixed(2)));
@@ -72,9 +101,10 @@ export function ProgressLogModal({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <View
+        <Animated.View
           style={[
             styles.sheet,
+            sheetAnimStyle,
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
@@ -93,6 +123,27 @@ export function ProgressLogModal({
             {logDate} · Target: {activity.targetValue} {activity.targetUnit} (
             {activity.frequency})
           </Text>
+
+          <View style={styles.previewWrap}>
+            <AnimatedProgressBar
+              percentage={previewPct}
+              color={previewPct >= 100 ? colors.success : colors.accent}
+              trackColor={colors.surfaceSubtle}
+              height={7}
+            />
+            <Text
+              style={[
+                typography.micro,
+                {
+                  color: previewPct >= 100 ? colors.success : colors.accent,
+                  minWidth: 36,
+                  textAlign: 'right',
+                },
+              ]}
+            >
+              {previewPct}%
+            </Text>
+          </View>
 
           <Text
             style={[
@@ -118,8 +169,9 @@ export function ProgressLogModal({
 
           <View style={styles.quickRow}>
             {quickIncrements.map((step) => (
-              <Pressable
+              <ScalePressable
                 key={step}
+                scaleTo={0.93}
                 onPress={() => applyDelta(step)}
                 style={[
                   styles.quickChip,
@@ -134,9 +186,10 @@ export function ProgressLogModal({
                 >
                   +{step}
                 </Text>
-              </Pressable>
+              </ScalePressable>
             ))}
-            <Pressable
+            <ScalePressable
+              scaleTo={0.93}
               onPress={() => setValueStr(String(activity.targetValue))}
               style={[
                 styles.quickChip,
@@ -149,7 +202,7 @@ export function ProgressLogModal({
               <Text style={[typography.caption, { color: colors.accent }]}>
                 Full ({activity.targetValue})
               </Text>
-            </Pressable>
+            </ScalePressable>
           </View>
 
           <Text
@@ -176,9 +229,11 @@ export function ProgressLogModal({
           />
 
           <View style={styles.actions}>
-            <Pressable
+            <ScalePressable
+              scaleTo={0.96}
               onPress={onClose}
               style={[
+                styles.btnWrap,
                 styles.btn,
                 {
                   backgroundColor: colors.surfaceSubtle,
@@ -192,11 +247,13 @@ export function ProgressLogModal({
               >
                 Cancel
               </Text>
-            </Pressable>
-            <Pressable
+            </ScalePressable>
+            <ScalePressable
+              scaleTo={0.96}
               disabled={saving}
               onPress={() => void handleSave()}
               style={[
+                styles.btnWrap,
                 styles.btn,
                 {
                   backgroundColor: colors.accent,
@@ -209,9 +266,9 @@ export function ProgressLogModal({
               >
                 {saving ? 'Saving...' : 'Save Progress'}
               </Text>
-            </Pressable>
+            </ScalePressable>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -228,6 +285,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderWidth: 1,
     padding: spacing.xl,
+    maxWidth: 460,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  previewWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.md,
   },
   input: {
     marginTop: spacing.xs + 2,
@@ -254,8 +320,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginTop: spacing.xl,
   },
-  btn: {
+  btnWrap: {
     flex: 1,
+  },
+  btn: {
     height: 44,
     borderRadius: radius.md,
     alignItems: 'center',

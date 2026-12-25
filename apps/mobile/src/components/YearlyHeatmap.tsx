@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import type { YearlyContributionGrid } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
+import { FadeSlideIn, ScalePressable } from './AnimatedPrimitives';
 import { Card } from './Card';
 import { getHeatmapCellColor } from './heatmapColors';
 
@@ -50,8 +51,9 @@ export function YearlyHeatmap({
           </Text>
         </View>
         <View style={styles.navRow}>
-          <Pressable
+          <ScalePressable
             onPress={onPreviousYear}
+            scaleTo={0.9}
             accessibilityLabel="Previous year"
             style={[
               styles.navBtn,
@@ -62,9 +64,10 @@ export function YearlyHeatmap({
             ]}
           >
             <ChevronLeft size={18} color={colors.textPrimary} />
-          </Pressable>
-          <Pressable
+          </ScalePressable>
+          <ScalePressable
             onPress={onNextYear}
+            scaleTo={0.9}
             accessibilityLabel="Next year"
             style={[
               styles.navBtn,
@@ -75,11 +78,12 @@ export function YearlyHeatmap({
             ]}
           >
             <ChevronRight size={18} color={colors.textPrimary} />
-          </Pressable>
+          </ScalePressable>
         </View>
       </View>
 
-      <View style={styles.graphContainer}>
+      <FadeSlideIn key={grid.year} offsetY={6}>
+        <View style={styles.graphContainer}>
         <View style={styles.weekdayAxis}>
           <View style={styles.monthSpacer} />
           <Text style={[styles.weekdayLabel, { color: colors.textMuted }]}>
@@ -155,6 +159,7 @@ export function YearlyHeatmap({
           </View>
         </ScrollView>
       </View>
+      </FadeSlideIn>
 
       <View style={styles.legendRow}>
         <Text style={[typography.micro, { color: colors.textMuted }]}>Less</Text>

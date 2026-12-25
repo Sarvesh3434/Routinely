@@ -1,5 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import {
   Archive,
   Check,
@@ -11,6 +17,7 @@ import {
 } from 'lucide-react-native';
 import type { Activity, Category, PeriodProgress } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
+import { AnimatedProgressBar, ScalePressable } from './AnimatedPrimitives';
 import { Card } from './Card';
 
 interface ActivityCardProps {
@@ -40,9 +47,29 @@ export function ActivityCard({
 }: ActivityCardProps) {
   const { colors } = useTheme();
   const isCheckbox = activity.trackingType === 'checkbox';
+  const checkScale = useSharedValue(1);
+
+  useEffect(() => {
+    if (progress.isCompleted) {
+      checkScale.value = withSequence(
+        withSpring(1.16, { damping: 10, stiffness: 300 }),
+        withSpring(1, { damping: 14, stiffness: 240 })
+      );
+    }
+  }, [checkScale, progress.isCompleted]);
+
+  const checkAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: checkScale.value }],
+  }));
 
   return (
-    <Card>
+    <Card
+      style={
+        progress.isCompleted
+          ? { borderColor: colors.accentSoft }
+          : undefined
+      }
+    >
       <View style={styles.topRow}>
         <View style={styles.infoCol}>
           <View style={styles.badgeRow}>
@@ -102,30 +129,36 @@ export function ActivityCard({
 
         {activity.status === 'active' ? (
           isCheckbox ? (
-            <Pressable
+            <ScalePressable
               onPress={onQuickToggleOrIncrement}
+              scaleTo={0.9}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: progress.isCompleted }}
-              style={[
-                styles.checkButton,
-                {
-                  backgroundColor: progress.isCompleted
-                    ? colors.accent
-                    : colors.surfaceSubtle,
-                  borderColor: progress.isCompleted
-                    ? colors.accent
-                    : colors.border,
-                },
-              ]}
             >
-              {progress.isCompleted ? (
-                <Check size={20} color={colors.accentText} />
-              ) : null}
-            </Pressable>
+              <Animated.View
+                style={[
+                  styles.checkButton,
+                  checkAnimatedStyle,
+                  {
+                    backgroundColor: progress.isCompleted
+                      ? colors.accent
+                      : colors.surfaceSubtle,
+                    borderColor: progress.isCompleted
+                      ? colors.accent
+                      : colors.border,
+                  },
+                ]}
+              >
+                {progress.isCompleted ? (
+                  <Check size={20} color={colors.accentText} />
+                ) : null}
+              </Animated.View>
+            </ScalePressable>
           ) : (
             <View style={styles.numericActions}>
-              <Pressable
+              <ScalePressable
                 onPress={onQuickToggleOrIncrement}
+                scaleTo={0.92}
                 style={[
                   styles.stepBtn,
                   {
@@ -138,9 +171,10 @@ export function ActivityCard({
                 <Text style={[typography.caption, { color: colors.accent }]}>
                   1
                 </Text>
-              </Pressable>
-              <Pressable
+              </ScalePressable>
+              <ScalePressable
                 onPress={onOpenLogModal}
+                scaleTo={0.92}
                 style={[
                   styles.logBtn,
                   {
@@ -154,31 +188,19 @@ export function ActivityCard({
                 >
                   Log
                 </Text>
-              </Pressable>
+              </ScalePressable>
             </View>
           )
         ) : null}
       </View>
 
       <View style={styles.progressSection}>
-        <View
-          style={[
-            styles.progressTrack,
-            { backgroundColor: colors.surfaceSubtle },
-          ]}
-        >
-          <View
-            style={[
-              styles.progressFill,
-              {
-                backgroundColor: progress.isCompleted
-                  ? colors.success
-                  : colors.accent,
-                width: `${progress.percentage}%`,
-              },
-            ]}
-          />
-        </View>
+        <AnimatedProgressBar
+          percentage={progress.percentage}
+          color={progress.isCompleted ? colors.success : colors.accent}
+          trackColor={colors.surfaceSubtle}
+          height={7}
+        />
         <View style={styles.progressLabels}>
           <Text style={[typography.caption, { color: colors.textSecondary }]}>
             {isCheckbox

@@ -17,6 +17,7 @@ import {
   toLocalDateString,
 } from '@routinely/shared';
 import {
+  AnimatedProgressBar,
   Card,
   MonthlyHeatmap,
   ProgressChart,
@@ -417,22 +418,12 @@ export default function AnalyticsScreen() {
                     {cat.completionPct}%
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.barTrack,
-                    { backgroundColor: colors.surfaceSubtle },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        backgroundColor: cat.color,
-                        width: `${cat.completionPct}%`,
-                      },
-                    ]}
-                  />
-                </View>
+                <AnimatedProgressBar
+                  percentage={cat.completionPct}
+                  color={cat.color}
+                  trackColor={colors.surfaceSubtle}
+                  height={7}
+                />
               </View>
             ))}
           </View>
@@ -463,22 +454,12 @@ export default function AnalyticsScreen() {
                     {stat.completionPct}%
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.barTrack,
-                    { backgroundColor: colors.surfaceSubtle },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        backgroundColor: colors.accent,
-                        width: `${stat.completionPct}%`,
-                      },
-                    ]}
-                  />
-                </View>
+                <AnimatedProgressBar
+                  percentage={stat.completionPct}
+                  color={colors.accent}
+                  trackColor={colors.surfaceSubtle}
+                  height={7}
+                />
                 <Text style={[typography.micro, { color: colors.textMuted }]}>
                   Total logged in {selectedYear}: {stat.totalLoggedValue}{' '}
                   {stat.targetUnit} ({stat.frequency})

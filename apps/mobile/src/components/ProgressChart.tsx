@@ -1,14 +1,14 @@
-import React, { useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+} from 'react-native-reanimated';
 import type { ChartPoint } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
+import { FadeSlideIn, ScalePressable } from './AnimatedPrimitives';
 import { Card } from './Card';
 
 type ChartRange = 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -29,28 +29,99 @@ const RANGES: { value: ChartRange; label: string }[] = [
   { value: 'yearly', label: 'Yearly' },
 ];
 
+const PLOT_HEIGHT = 104;
+
+function AnimatedChartBar({
+  point,
+  index,
+  isSelected,
+  compactLabel,
+  onSelect,
+}: {
+  point: ChartPoint;
+  index: number;
+  isSelected: boolean;
+  compactLabel: boolean;
+  onSelect: () => void;
+}) {
+  const { colors } = useTheme();
+  const targetHeight = Math.max(
+    point.value > 0 ? 6 : 3,
+    Math.round((Math.max(0, Math.min(100, point.value)) / 100) * PLOT_HEIGHT)
+  );
+
+  const height = useSharedValue(3);
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    height.value = withDelay(
+      Math.min(index * 22, 180),
+      withSpring(targetHeight, { damping: 16, stiffness: 160 })
+    );
+  }, [index, height, targetHeight]);
+
+  useEffect(() => {
+    scale.value = withSpring(isSelected ? 1.08 : 1, {
+      damping: 14,
+      stiffness: 260,
+    });
+  }, [isSelected, scale]);
+
+  const barStyle = useAnimatedStyle(() => ({
+    height: height.value,
+    transform: [{ scaleX: scale.value }],
+  }));
+
+  const barFill =
+    point.value === 0
+      ? colors.surfaceSubtle
+      : isSelected
+        ? colors.success
+        : colors.accent;
+
+  return (
+    <Pressable
+      onPress={onSelect}
+      accessibilityRole="button"
+      accessibilityLabel={`${point.label}: ${point.value}%`}
+      style={styles.barColumn}
+    >
+      <View style={styles.barSlot}>
+        <Animated.View
+          style={[
+            styles.barPill,
+            barStyle,
+            {
+              backgroundColor: barFill,
+              borderColor: isSelected ? colors.textPrimary : 'transparent',
+              borderWidth: isSelected ? 1 : 0,
+            },
+          ]}
+        />
+      </View>
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.barLabel,
+          {
+            fontSize: compactLabel ? 9 : 10,
+            color: isSelected ? colors.textPrimary : colors.textMuted,
+            fontWeight: isSelected ? '700' : '500',
+          },
+        ]}
+      >
+        {point.label}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function ProgressChart({ charts }: ProgressChartProps) {
   const { colors } = useTheme();
-  const { width: windowWidth } = useWindowDimensions();
-  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const [range, setRange] = useState<ChartRange>('daily');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const data = charts[range];
-  const chartWidth = Math.max(
-    240,
-    measuredWidth ?? Math.min(640, windowWidth - spacing.lg * 4)
-  );
-  const chartHeight = 148;
-  const plotTop = 14;
-  const plotBottom = 118;
-  const plotHeight = plotBottom - plotTop;
-  const leftAxisWidth = 28;
-  const plotWidth = chartWidth - leftAxisWidth - 8;
-
-  const slotWidth = data.length > 0 ? plotWidth / data.length : plotWidth;
-  const barWidth = Math.max(10, Math.min(26, slotWidth * 0.56));
-
   const activePoint =
     selectedIndex !== null && data[selectedIndex]
       ? data[selectedIndex]
@@ -63,9 +134,16 @@ export function ProgressChart({ charts }: ProgressChartProps) {
           Progress Trend
         </Text>
         {activePoint ? (
-          <Text style={[typography.caption, { color: colors.accent }]}>
-            {activePoint.label}: {activePoint.value}%
-          </Text>
+          <View
+            style={[
+              styles.valuePill,
+              { backgroundColor: colors.accentSoft },
+            ]}
+          >
+            <Text style={[typography.caption, { color: colors.accent }]}>
+              {activePoint.label}: {activePoint.value}%
+            </Text>
+          </View>
         ) : null}
       </View>
 
@@ -81,128 +159,84 @@ export function ProgressChart({ charts }: ProgressChartProps) {
         {RANGES.map((item) => {
           const selected = range === item.value;
           return (
-            <Pressable
+            <ScalePressable
               key={item.value}
+              scaleTo={0.95}
               onPress={() => {
                 setRange(item.value);
                 setSelectedIndex(null);
               }}
-              style={[
-                styles.rangeTab,
-                selected && {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.borderSubtle,
-                },
-              ]}
+              style={styles.rangeTabWrap}
             >
-              <Text
+              <View
                 style={[
-                  typography.micro,
-                  {
-                    color: selected ? colors.textPrimary : colors.textSecondary,
+                  styles.rangeTab,
+                  selected && {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.borderSubtle,
                   },
                 ]}
               >
-                {item.label}
-              </Text>
-            </Pressable>
+                <Text
+                  style={[
+                    typography.micro,
+                    {
+                      color: selected
+                        ? colors.textPrimary
+                        : colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </View>
+            </ScalePressable>
           );
         })}
       </View>
 
-      <View
-        style={styles.chartWrapper}
-        onLayout={(e) => {
-          const nextWidth = Math.floor(e.nativeEvent.layout.width);
-          if (nextWidth > 0 && nextWidth !== measuredWidth) {
-            setMeasuredWidth(nextWidth);
-          }
-        }}
-      >
-        <Svg width={chartWidth} height={chartHeight}>
-          {[0, 50, 100].map((tick) => {
-            const y = plotBottom - (tick / 100) * plotHeight;
-            return (
-              <React.Fragment key={tick}>
-                <Line
-                  x1={leftAxisWidth}
-                  y1={y}
-                  x2={chartWidth - 4}
-                  y2={y}
-                  stroke={colors.borderSubtle}
-                  strokeDasharray="3,3"
-                  strokeWidth={1}
+      <FadeSlideIn key={range} offsetY={6}>
+        <View style={styles.chartBody}>
+          <View style={styles.yAxis}>
+            <Text style={[styles.axisTick, { color: colors.textMuted }]}>
+              100%
+            </Text>
+            <Text style={[styles.axisTick, { color: colors.textMuted }]}>
+              50%
+            </Text>
+            <Text style={[styles.axisTick, { color: colors.textMuted }]}>
+              0%
+            </Text>
+          </View>
+
+          <View style={styles.plotArea}>
+            <View pointerEvents="none" style={styles.gridLines}>
+              {[0, 1, 2].map((lineIdx) => (
+                <View
+                  key={lineIdx}
+                  style={[
+                    styles.gridLine,
+                    { borderBottomColor: colors.borderSubtle },
+                  ]}
                 />
-                <SvgText
-                  x={0}
-                  y={y + 4}
-                  fontSize={10}
-                  fill={colors.textMuted}
-                >
-                  {tick}%
-                </SvgText>
-              </React.Fragment>
-            );
-          })}
+              ))}
+            </View>
 
-          {data.map((point, index) => {
-            const barHeight = Math.max(
-              point.value > 0 ? 4 : 2,
-              (point.value / 100) * plotHeight
-            );
-            const x =
-              leftAxisWidth + index * slotWidth + (slotWidth - barWidth) / 2;
-            const y = plotBottom - barHeight;
-            const isSelected = selectedIndex === index;
-            const barFill =
-              point.value === 0
-                ? colors.surfaceSubtle
-                : isSelected
-                  ? colors.success
-                  : colors.accent;
-
-            return (
-              <React.Fragment key={`${range}-${point.label}-${index}`}>
-                <Rect
-                  x={x}
-                  y={y}
-                  width={barWidth}
-                  height={barHeight}
-                  rx={4}
-                  fill={barFill}
+            <View style={styles.barsRow}>
+              {data.map((point, index) => (
+                <AnimatedChartBar
+                  key={`${range}-${point.label}-${index}`}
+                  point={point}
+                  index={index}
+                  isSelected={selectedIndex === index}
+                  compactLabel={data.length > 10}
+                  onSelect={() => setSelectedIndex(index)}
                 />
-                <SvgText
-                  x={x + barWidth / 2}
-                  y={chartHeight - 8}
-                  fontSize={data.length > 10 ? 9 : 10}
-                  fill={isSelected ? colors.textPrimary : colors.textMuted}
-                  textAnchor="middle"
-                >
-                  {point.label}
-                </SvgText>
-              </React.Fragment>
-            );
-          })}
-        </Svg>
-
-        {/* Cross-platform tap overlay (avoids react-native-svg WebShape touchable crash on React 19) */}
-        <View
-          style={[
-            styles.tapOverlay,
-            { left: leftAxisWidth, width: plotWidth, height: chartHeight },
-          ]}
-        >
-          {data.map((point, index) => (
-            <Pressable
-              key={`tap-${range}-${point.label}-${index}`}
-              onPress={() => setSelectedIndex(index)}
-              accessibilityRole="button"
-              accessibilityLabel={`${point.label}: ${point.value}%`}
-              style={styles.tapSlot}
-            />
-          ))}
+              ))}
+            </View>
+          </View>
         </View>
-      </View>
+      </FadeSlideIn>
     </Card>
   );
 }
@@ -214,6 +248,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: spacing.md,
   },
+  valuePill: {
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 3,
+    borderRadius: radius.full,
+  },
   rangeTabs: {
     flexDirection: 'row',
     borderRadius: radius.md,
@@ -222,25 +261,69 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: spacing.md,
   },
-  rangeTab: {
+  rangeTabWrap: {
     flex: 1,
+  },
+  rangeTab: {
     paddingVertical: spacing.xs + 3,
     borderRadius: radius.sm + 2,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  chartWrapper: {
-    position: 'relative',
-    width: '100%',
-  },
-  tapOverlay: {
-    position: 'absolute',
-    top: 0,
+  chartBody: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
   },
-  tapSlot: {
+  yAxis: {
+    width: 30,
+    height: PLOT_HEIGHT,
+    justifyContent: 'space-between',
+  },
+  axisTick: {
+    fontSize: 10,
+    lineHeight: 12,
+  },
+  plotArea: {
     flex: 1,
-    height: '100%',
+    position: 'relative',
+  },
+  gridLines: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    height: PLOT_HEIGHT,
+    justifyContent: 'space-between',
+  },
+  gridLine: {
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+  },
+  barsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  barColumn: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+  },
+  barSlot: {
+    width: '100%',
+    height: PLOT_HEIGHT,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  barPill: {
+    width: '62%',
+    maxWidth: 26,
+    minWidth: 6,
+    borderRadius: 5,
+  },
+  barLabel: {
+    textAlign: 'center',
   },
 });

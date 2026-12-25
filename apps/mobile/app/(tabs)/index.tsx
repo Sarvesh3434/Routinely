@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Flame, Plus, PlusCircle, Target, User } from 'lucide-react-native';
 import {
@@ -14,13 +14,18 @@ import {
 } from '@routinely/shared';
 import {
   ActivityCard,
+  AnimatedProgressBar,
   Card,
+  FadeSlideIn,
   ProgressLogModal,
+  PulsingDot,
+  ScalePressable,
   ScreenContainer,
   WeeklyHeatmap,
 } from '../../src/components';
 import type { ActivityWithSchedule } from '../../src/database';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
+import { useSync } from '../../src/hooks/SyncContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
 
 function getGreeting(hour: number): string {
@@ -31,6 +36,7 @@ function getGreeting(hour: number): string {
 
 export default function HomeScreen() {
   const { colors } = useTheme();
+  const { isSyncing, syncNow } = useSync();
   const {
     activities,
     categories,
@@ -169,7 +175,18 @@ export default function HomeScreen() {
     : null;
 
   return (
-    <ScreenContainer>
+    <ScreenContainer
+      scrollProps={{
+        refreshControl: (
+          <RefreshControl
+            refreshing={isSyncing}
+            onRefresh={() => void syncNow()}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+          />
+        ),
+      }}
+    >
       <View style={styles.headerRow}>
         <View style={styles.headerText}>
           <Text style={[typography.caption, { color: colors.textSecondary }]}>
@@ -189,13 +206,17 @@ export default function HomeScreen() {
               },
             ]}
           >
+            {streaks.currentStreak > 0 ? (
+              <PulsingDot color={colors.accent} size={6} active />
+            ) : null}
             <Flame size={16} color={colors.accent} />
             <Text style={[typography.caption, { color: colors.accent }]}>
               {streaks.currentStreak}d streak
             </Text>
           </View>
-          <Pressable
+          <ScalePressable
             onPress={() => router.push('/profile')}
+            scaleTo={0.9}
             accessibilityLabel="Open profile"
             accessibilityRole="button"
             style={[
@@ -207,105 +228,105 @@ export default function HomeScreen() {
             ]}
           >
             <User size={18} color={colors.textPrimary} />
-          </Pressable>
+          </ScalePressable>
         </View>
       </View>
 
-      <Card>
-        <View style={styles.cardHeader}>
-          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-            {selectedHeading}
-          </Text>
-          <Text style={[typography.titleSm, { color: colors.accent }]}>
-            {isViewingFuture ? 'Upcoming' : `${selectedSummary.percentage}%`}
-          </Text>
-        </View>
-        <View
-          style={[
-            styles.progressTrack,
-            { backgroundColor: colors.surfaceSubtle },
-          ]}
-        >
-          <View
-            style={[
-              styles.progressFill,
-              {
-                backgroundColor: colors.accent,
-                width: isViewingFuture ? '0%' : `${selectedSummary.percentage}%`,
-              },
-            ]}
-          />
-        </View>
-        <View style={styles.statsRow}>
-          <View style={styles.statItem}>
-            <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
-              {selectedSummary.completedCount}
-            </Text>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>
-              Completed
-            </Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
-              {selectedSummary.pendingCount}
-            </Text>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>
-              Pending
-            </Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
-              {selectedSummary.scheduledCount}
-            </Text>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>
-              Scheduled
-            </Text>
-          </View>
-        </View>
-      </Card>
-
-      <WeeklyHeatmap
-        todayStr={todayStr}
-        selectedDate={selectedDate}
-        weekAnchorDate={weekAnchorDate}
-        getDaySummary={getDaySummary}
-        onSelectDate={setSelectedDate}
-        onPreviousWeek={handlePreviousWeek}
-        onNextWeek={handleNextWeek}
-        onJumpToToday={handleJumpToToday}
-        canGoNextWeek={canGoNextWeek}
-      />
-
-      <Pressable onPress={() => router.push('/resolutions')}>
+      <FadeSlideIn delayMs={30}>
         <Card>
-          <View style={styles.resolutionsRow}>
-            <View style={styles.resolutionsLeft}>
-              <Target size={18} color={colors.accent} />
-              <View>
-                <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-                  Resolutions & Long-Term Goals
-                </Text>
-                <Text
-                  style={[typography.caption, { color: colors.textSecondary }]}
-                >
-                  {resolutions.length === 0
-                    ? 'Set milestones & link habits'
-                    : `${resolutions.length} active resolution${resolutions.length === 1 ? '' : 's'}`}
-                </Text>
-              </View>
-            </View>
-            <Text style={[typography.caption, { color: colors.accent }]}>
-              Manage →
+          <View style={styles.cardHeader}>
+            <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+              {selectedHeading}
             </Text>
+            <Text style={[typography.titleSm, { color: colors.accent }]}>
+              {isViewingFuture ? 'Upcoming' : `${selectedSummary.percentage}%`}
+            </Text>
+          </View>
+          <AnimatedProgressBar
+            percentage={isViewingFuture ? 0 : selectedSummary.percentage}
+            color={
+              selectedSummary.percentage >= 100 ? colors.success : colors.accent
+            }
+            trackColor={colors.surfaceSubtle}
+            height={8}
+            style={styles.progressBarSpacing}
+          />
+          <View style={styles.statsRow}>
+            <View style={styles.statItem}>
+              <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+                {selectedSummary.completedCount}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                Completed
+              </Text>
+            </View>
+            <View style={styles.statItem}>
+              <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+                {selectedSummary.pendingCount}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                Pending
+              </Text>
+            </View>
+            <View style={styles.statItem}>
+              <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+                {selectedSummary.scheduledCount}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                Scheduled
+              </Text>
+            </View>
           </View>
         </Card>
-      </Pressable>
+      </FadeSlideIn>
+
+      <FadeSlideIn delayMs={70}>
+        <WeeklyHeatmap
+          todayStr={todayStr}
+          selectedDate={selectedDate}
+          weekAnchorDate={weekAnchorDate}
+          getDaySummary={getDaySummary}
+          onSelectDate={setSelectedDate}
+          onPreviousWeek={handlePreviousWeek}
+          onNextWeek={handleNextWeek}
+          onJumpToToday={handleJumpToToday}
+          canGoNextWeek={canGoNextWeek}
+        />
+      </FadeSlideIn>
+
+      <FadeSlideIn delayMs={110}>
+        <ScalePressable onPress={() => router.push('/resolutions')} scaleTo={0.985}>
+          <Card>
+            <View style={styles.resolutionsRow}>
+              <View style={styles.resolutionsLeft}>
+                <Target size={18} color={colors.accent} />
+                <View>
+                  <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+                    Resolutions & Long-Term Goals
+                  </Text>
+                  <Text
+                    style={[typography.caption, { color: colors.textSecondary }]}
+                  >
+                    {resolutions.length === 0
+                      ? 'Set milestones & link habits'
+                      : `${resolutions.length} active resolution${resolutions.length === 1 ? '' : 's'}`}
+                  </Text>
+                </View>
+              </View>
+              <Text style={[typography.caption, { color: colors.accent }]}>
+                Manage →
+              </Text>
+            </View>
+          </Card>
+        </ScalePressable>
+      </FadeSlideIn>
 
       <View style={styles.sectionHeader}>
         <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
           {selectedListTitle}
         </Text>
-        <Pressable
+        <ScalePressable
+          scaleTo={0.94}
           onPress={() => router.push('/activity/new')}
           style={[styles.quickAddBtn, { backgroundColor: colors.accentSoft }]}
         >
@@ -313,57 +334,59 @@ export default function HomeScreen() {
           <Text style={[typography.caption, { color: colors.accent }]}>
             Quick Add
           </Text>
-        </Pressable>
+        </ScalePressable>
       </View>
 
       {selectedItems.length === 0 ? (
-        <Card>
-          <Pressable
-            onPress={() => router.push('/activity/new')}
-            style={styles.emptyState}
-          >
-            <PlusCircle size={28} color={colors.accent} />
-            <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-              {selectedDate === todayStr
-                ? 'Add your first activity'
-                : 'No scheduled activities'}
-            </Text>
-            <Text
-              style={[
-                typography.body,
-                styles.emptyDescription,
-                { color: colors.textSecondary },
-              ]}
-            >
-              {selectedDate === todayStr
-                ? 'Tap here to create a daily, weekly, monthly, or yearly habit and start tracking offline.'
-                : 'Nothing was scheduled on this date. Tap Quick Add to create a new habit.'}
-            </Text>
-          </Pressable>
-        </Card>
+        <FadeSlideIn delayMs={140}>
+          <ScalePressable onPress={() => router.push('/activity/new')} scaleTo={0.985}>
+            <Card>
+              <View style={styles.emptyState}>
+                <PlusCircle size={28} color={colors.accent} />
+                <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+                  {selectedDate === todayStr
+                    ? 'Add your first activity'
+                    : 'No scheduled activities'}
+                </Text>
+                <Text
+                  style={[
+                    typography.body,
+                    styles.emptyDescription,
+                    { color: colors.textSecondary },
+                  ]}
+                >
+                  {selectedDate === todayStr
+                    ? 'Tap here to create a daily, weekly, monthly, or yearly habit and start tracking offline.'
+                    : 'Nothing was scheduled on this date. Tap Quick Add to create a new habit.'}
+                </Text>
+              </View>
+            </Card>
+          </ScalePressable>
+        </FadeSlideIn>
       ) : (
         <View style={styles.listGap}>
-          {selectedItems.map((item) => (
-            <ActivityCard
-              key={item.activity.id}
-              activity={item.activity}
-              category={
-                item.activity.categoryId
-                  ? (categoryById.get(item.activity.categoryId) ?? null)
-                  : null
-              }
-              progress={getProgressForActivity(item, selectedDate)}
-              onQuickToggleOrIncrement={() => {
-                if (!isViewingFuture) {
-                  void handleQuickToggleOrIncrement(item);
+          {selectedItems.map((item, index) => (
+            <FadeSlideIn key={item.activity.id} delayMs={Math.min(index * 45, 220)}>
+              <ActivityCard
+                activity={item.activity}
+                category={
+                  item.activity.categoryId
+                    ? (categoryById.get(item.activity.categoryId) ?? null)
+                    : null
                 }
-              }}
+                progress={getProgressForActivity(item, selectedDate)}
+                onQuickToggleOrIncrement={() => {
+                  if (!isViewingFuture) {
+                    void handleQuickToggleOrIncrement(item);
+                  }
+                }}
               onOpenLogModal={() => {
                 if (!isViewingFuture) {
                   setModalItem(item);
                 }
               }}
             />
+            </FadeSlideIn>
           ))}
         </View>
       )}
@@ -427,15 +450,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: spacing.md,
   },
-  progressTrack: {
-    height: 8,
-    borderRadius: radius.full,
-    overflow: 'hidden',
+  progressBarSpacing: {
     marginBottom: spacing.lg,
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: radius.full,
   },
   statsRow: {
     flexDirection: 'row',

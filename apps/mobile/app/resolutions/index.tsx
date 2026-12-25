@@ -3,7 +3,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Edit3, Plus, Target, Trash2 } from 'lucide-react-native';
 import { toLocalDateString } from '@routinely/shared';
-import { Card, ScreenContainer } from '../../src/components';
+import {
+  AnimatedProgressBar,
+  Card,
+  ScreenContainer,
+} from '../../src/components';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
 import { confirmAction } from '../../src/utils/alerts';
@@ -129,24 +133,12 @@ export default function ResolutionsListScreen() {
                 </View>
 
                 <View style={styles.progressWrap}>
-                  <View
-                    style={[
-                      styles.track,
-                      { backgroundColor: colors.surfaceSubtle },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.fill,
-                        {
-                          backgroundColor: summary.isAchieved
-                            ? colors.success
-                            : colors.accent,
-                          width: `${summary.overallPct}%`,
-                        },
-                      ]}
-                    />
-                  </View>
+                  <AnimatedProgressBar
+                    percentage={summary.overallPct}
+                    color={summary.isAchieved ? colors.success : colors.accent}
+                    trackColor={colors.surfaceSubtle}
+                    height={7}
+                  />
                   <View style={styles.progressLabels}>
                     <Text
                       style={[

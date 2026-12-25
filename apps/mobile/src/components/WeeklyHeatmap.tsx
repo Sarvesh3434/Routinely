@@ -11,6 +11,11 @@ import {
   type DaySummary,
 } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
+import {
+  FadeSlideIn,
+  PulsingDot,
+  ScalePressable,
+} from './AnimatedPrimitives';
 import { Card } from './Card';
 import { getHeatmapCellColor } from './heatmapColors';
 
@@ -58,8 +63,9 @@ function DayCell({
   const isFuture = summary.cellState === 'future';
 
   return (
-    <Pressable
+    <ScalePressable
       onPress={() => onPress(dateStr)}
+      scaleTo={0.92}
       accessibilityRole="button"
       accessibilityLabel={`${weekdayLabel} ${dayNumber}, ${summary.percentage}% complete`}
       accessibilityState={{ selected: isSelected }}
@@ -114,15 +120,12 @@ function DayCell({
         </Text>
       </Animated.View>
 
-      <View
-        style={[
-          styles.todayIndicator,
-          {
-            backgroundColor: isToday ? colors.accent : 'transparent',
-          },
-        ]}
-      />
-    </Pressable>
+      {isToday ? (
+        <PulsingDot color={colors.accent} size={6} active />
+      ) : (
+        <View style={styles.todayIndicator} />
+      )}
+    </ScalePressable>
   );
 }
 
@@ -181,8 +184,9 @@ export function WeeklyHeatmap({
 
         <View style={styles.navControls}>
           {showTodayPill ? (
-            <Pressable
+            <ScalePressable
               onPress={onJumpToToday}
+              scaleTo={0.94}
               style={[
                 styles.todayPill,
                 {
@@ -194,11 +198,12 @@ export function WeeklyHeatmap({
               <Text style={[typography.micro, { color: colors.accent }]}>
                 Today
               </Text>
-            </Pressable>
+            </ScalePressable>
           ) : null}
 
-          <Pressable
+          <ScalePressable
             onPress={onPreviousWeek}
+            scaleTo={0.9}
             accessibilityLabel="Previous week"
             style={[
               styles.navButton,
@@ -209,11 +214,12 @@ export function WeeklyHeatmap({
             ]}
           >
             <ChevronLeft size={18} color={colors.textPrimary} />
-          </Pressable>
+          </ScalePressable>
 
-          <Pressable
+          <ScalePressable
             disabled={!canGoNextWeek}
             onPress={onNextWeek}
+            scaleTo={0.9}
             accessibilityLabel="Next week"
             style={[
               styles.navButton,
@@ -225,28 +231,30 @@ export function WeeklyHeatmap({
             ]}
           >
             <ChevronRight size={18} color={colors.textPrimary} />
-          </Pressable>
+          </ScalePressable>
         </View>
       </View>
 
-      <View style={styles.weekGrid}>
-        {weekDates.map((dateStr, index) => {
-          const dayNum = parseLocalDate(dateStr).getDate();
-          const summary = getDaySummary(dateStr);
-          return (
-            <DayCell
-              key={dateStr}
-              dateStr={dateStr}
-              weekdayLabel={WEEKDAY_LABELS[index]}
-              dayNumber={dayNum}
-              isToday={dateStr === todayStr}
-              isSelected={dateStr === selectedDate}
-              summary={summary}
-              onPress={onSelectDate}
-            />
-          );
-        })}
-      </View>
+      <FadeSlideIn key={weekDates[0]} offsetY={6}>
+        <View style={styles.weekGrid}>
+          {weekDates.map((dateStr, index) => {
+            const dayNum = parseLocalDate(dateStr).getDate();
+            const summary = getDaySummary(dateStr);
+            return (
+              <DayCell
+                key={dateStr}
+                dateStr={dateStr}
+                weekdayLabel={WEEKDAY_LABELS[index]}
+                dayNumber={dayNum}
+                isToday={dateStr === todayStr}
+                isSelected={dateStr === selectedDate}
+                summary={summary}
+                onPress={onSelectDate}
+              />
+            );
+          })}
+        </View>
+      </FadeSlideIn>
 
       <View
         style={[styles.footerRow, { borderTopColor: colors.borderSubtle }]}

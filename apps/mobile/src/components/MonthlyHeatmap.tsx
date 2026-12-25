@@ -1,12 +1,83 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  withSpring,
+} from 'react-native-reanimated';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import type { MonthCalendarCell } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
+import { FadeSlideIn, ScalePressable } from './AnimatedPrimitives';
 import { Card } from './Card';
 import { getHeatmapCellColor } from './heatmapColors';
 
 const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+function MonthlyDayCell({
+  cell,
+  isToday,
+  isSelected,
+  onSelectDate,
+}: {
+  cell: MonthCalendarCell;
+  isToday: boolean;
+  isSelected: boolean;
+  onSelectDate: (dateStr: string) => void;
+}) {
+  const { colors } = useTheme();
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: withSpring(isSelected ? 1.07 : 1, { damping: 16 }) }],
+  }));
+
+  if (!cell.date || !cell.summary || cell.dayNumber === null) {
+    return <View style={styles.cellWrapper} />;
+  }
+
+  const bgColor = getHeatmapCellColor(colors, cell.summary.cellState);
+  const highIntensity =
+    cell.summary.cellState === 'level_3' ||
+    cell.summary.cellState === 'level_4';
+
+  return (
+    <Pressable
+      onPress={() => onSelectDate(cell.date!)}
+      style={styles.cellWrapper}
+    >
+      <Animated.View
+        style={[
+          styles.dayCellFill,
+          animStyle,
+          {
+            backgroundColor: bgColor,
+            borderColor: isSelected
+              ? colors.textPrimary
+              : isToday
+                ? colors.accent
+                : colors.borderSubtle,
+            borderWidth: isSelected ? 2 : isToday ? 1.5 : 1,
+            opacity: cell.summary.cellState === 'future' ? 0.55 : 1,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            typography.caption,
+            {
+              color: highIntensity
+                ? '#FFFFFF'
+                : isToday
+                  ? colors.accent
+                  : colors.textPrimary,
+              fontWeight: isToday || isSelected ? '700' : '500',
+            },
+          ]}
+        >
+          {cell.dayNumber}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 interface MonthlyHeatmapProps {
   year: number;
@@ -54,8 +125,9 @@ export function MonthlyHeatmap({
           {monthTitle}
         </Text>
         <View style={styles.navRow}>
-          <Pressable
+          <ScalePressable
             onPress={onPreviousMonth}
+            scaleTo={0.9}
             accessibilityLabel="Previous month"
             style={[
               styles.navBtn,
@@ -66,9 +138,10 @@ export function MonthlyHeatmap({
             ]}
           >
             <ChevronLeft size={18} color={colors.textPrimary} />
-          </Pressable>
-          <Pressable
+          </ScalePressable>
+          <ScalePressable
             onPress={onNextMonth}
+            scaleTo={0.9}
             accessibilityLabel="Next month"
             style={[
               styles.navBtn,
@@ -79,7 +152,7 @@ export function MonthlyHeatmap({
             ]}
           >
             <ChevronRight size={18} color={colors.textPrimary} />
-          </Pressable>
+          </ScalePressable>
         </View>
       </View>
 
@@ -93,64 +166,23 @@ export function MonthlyHeatmap({
         ))}
       </View>
 
-      <View style={styles.grid}>
-        {rows.map((row, rIdx) => (
-          <View key={rIdx} style={styles.gridRow}>
-            {row.map((cell) => {
-              if (!cell.date || !cell.summary || cell.dayNumber === null) {
-                return <View key={cell.key} style={styles.cellWrapper} />;
-              }
-
-              const isToday = cell.date === todayStr;
-              const isSelected = cell.date === selectedDate;
-              const bgColor = getHeatmapCellColor(
-                colors,
-                cell.summary.cellState
-              );
-              const highIntensity =
-                cell.summary.cellState === 'level_3' ||
-                cell.summary.cellState === 'level_4';
-
-              return (
-                <Pressable
+      <FadeSlideIn key={`${year}-${monthIndex}`} offsetY={6}>
+        <View style={styles.grid}>
+          {rows.map((row, rIdx) => (
+            <View key={rIdx} style={styles.gridRow}>
+              {row.map((cell) => (
+                <MonthlyDayCell
                   key={cell.key}
-                  onPress={() => onSelectDate(cell.date!)}
-                  style={[
-                    styles.cellWrapper,
-                    styles.dayCell,
-                    {
-                      backgroundColor: bgColor,
-                      borderColor: isSelected
-                        ? colors.textPrimary
-                        : isToday
-                          ? colors.accent
-                          : colors.borderSubtle,
-                      borderWidth: isSelected ? 2 : isToday ? 1.5 : 1,
-                      opacity: cell.summary.cellState === 'future' ? 0.55 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      typography.caption,
-                      {
-                        color: highIntensity
-                          ? '#FFFFFF'
-                          : isToday
-                            ? colors.accent
-                            : colors.textPrimary,
-                        fontWeight: isToday || isSelected ? '700' : '500',
-                      },
-                    ]}
-                  >
-                    {cell.dayNumber}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
-      </View>
+                  cell={cell}
+                  isToday={cell.date === todayStr}
+                  isSelected={cell.date === selectedDate}
+                  onSelectDate={onSelectDate}
+                />
+              ))}
+            </View>
+          ))}
+        </View>
+      </FadeSlideIn>
     </Card>
   );
 }
@@ -194,7 +226,8 @@ const styles = StyleSheet.create({
     flex: 1,
     aspectRatio: 1,
   },
-  dayCell: {
+  dayCellFill: {
+    flex: 1,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
