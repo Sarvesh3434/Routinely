@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { Shield } from 'lucide-react-native';
@@ -61,7 +61,11 @@ export function GoogleOAuthButton({
   disabled,
 }: GoogleOAuthButtonProps) {
   const { colors } = useTheme();
-  const isConfigured = Boolean(WEB_CLIENT_ID || ANDROID_CLIENT_ID);
+  const isConfigured = Platform.select({
+    web: Boolean(WEB_CLIENT_ID),
+    android: Boolean(ANDROID_CLIENT_ID),
+    default: false,
+  });
 
   if (isConfigured) {
     return (

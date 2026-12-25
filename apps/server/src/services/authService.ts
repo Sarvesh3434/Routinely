@@ -290,8 +290,14 @@ export class AuthService {
       picture?: string;
     };
 
+    const allowedAudiences = this.config.googleClientId
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
+
     if (
-      payload.aud !== this.config.googleClientId ||
+      !payload.aud ||
+      !allowedAudiences.includes(payload.aud) ||
       !payload.sub ||
       !payload.email
     ) {
