@@ -5,11 +5,11 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import type { MonthCalendarCell } from '@routinely/shared';
+import type { MonthCalendarCell, RestDayType } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { FadeSlideIn, ScalePressable } from './AnimatedPrimitives';
 import { Card } from './Card';
-import { getHeatmapCellColor } from './heatmapColors';
+import { getHeatmapCellColor, getRestDayStyle } from './heatmapColors';
 
 const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -17,16 +17,18 @@ function MonthlyDayCell({
   cell,
   isToday,
   isSelected,
+  restType,
   compact,
   onSelectDate,
 }: {
   cell: MonthCalendarCell;
   isToday: boolean;
   isSelected: boolean;
+  restType?: RestDayType;
   compact?: boolean;
   onSelectDate: (dateStr: string) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, resolvedScheme } = useTheme();
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ scale: withSpring(isSelected ? 1.07 : 1, { damping: 16 }) }],
   }));
@@ -39,14 +41,23 @@ function MonthlyDayCell({
     );
   }
 
-  const bgColor = getHeatmapCellColor(colors, cell.summary.cellState);
+  const restVisual = restType ? getRestDayStyle(resolvedScheme, restType) : null;
+  const bgColor = restVisual
+    ? restVisual.bg
+    : getHeatmapCellColor(colors, cell.summary.cellState);
   const highIntensity =
-    cell.summary.cellState === 'level_3' ||
-    cell.summary.cellState === 'level_4';
+    !restVisual &&
+    (cell.summary.cellState === 'level_3' ||
+      cell.summary.cellState === 'level_4');
 
   return (
     <Pressable
       onPress={() => onSelectDate(cell.date!)}
+      accessibilityLabel={
+        restVisual
+          ? `${cell.date}, ${restVisual.label}`
+          : `${cell.date}, ${cell.summary.completedCount}/${cell.summary.scheduledCount}`
+      }
       style={[styles.cellWrapper, compact && styles.compactCellWrapper]}
     >
       <Animated.View
@@ -57,11 +68,13 @@ function MonthlyDayCell({
             backgroundColor: bgColor,
             borderColor: isSelected
               ? colors.textPrimary
-              : isToday
-                ? colors.accent
-                : colors.borderSubtle,
-            borderWidth: isSelected ? 2 : isToday ? 1.5 : 1,
-            opacity: cell.summary.cellState === 'future' ? 0.55 : 1,
+              : restVisual
+                ? restVisual.border
+                : isToday
+                  ? colors.accent
+                  : colors.borderSubtle,
+            borderWidth: isSelected ? 2 : restVisual || isToday ? 1.5 : 1,
+            opacity: !restVisual && cell.summary.cellState === 'future' ? 0.55 : 1,
           },
         ]}
       >
@@ -69,17 +82,26 @@ function MonthlyDayCell({
           style={[
             typography.caption,
             {
-              color: highIntensity
-                ? '#FFFFFF'
-                : isToday
-                  ? colors.accent
-                  : colors.textPrimary,
-              fontWeight: isToday || isSelected ? '700' : '500',
+              color: restVisual
+                ? restVisual.text
+                : highIntensity
+                  ? '#FFFFFF'
+                  : isToday
+                    ? colors.accent
+                    : colors.textPrimary,
+              fontWeight: isToday || isSelected || restVisual ? '700' : '500',
             },
           ]}
         >
           {cell.dayNumber}
         </Text>
+        {restVisual ? (
+          <View
+            style={[styles.restBadge, { backgroundColor: restVisual.border }]}
+          >
+            <Text style={styles.restBadgeText}>{restVisual.badge}</Text>
+          </View>
+        ) : null}
       </Animated.View>
     </Pressable>
   );
@@ -91,6 +113,7 @@ interface MonthlyHeatmapProps {
   cells: MonthCalendarCell[];
   todayStr: string;
   selectedDate: string;
+  restDaysByDate?: Map<string, RestDayType>;
   compact?: boolean;
   onSelectDate: (dateStr: string) => void;
   onPreviousMonth: () => void;
@@ -103,12 +126,15 @@ export function MonthlyHeatmap({
   cells,
   todayStr,
   selectedDate,
+  restDaysByDate,
   compact = false,
   onSelectDate,
   onPreviousMonth,
   onNextMonth,
 }: MonthlyHeatmapProps) {
-  const { colors } = useTheme();
+  const { colors, resolvedScheme } = useTheme();
+  const restLegend = getRestDayStyle(resolvedScheme, 'rest');
+  const cheatLegend = getRestDayStyle(resolvedScheme, 'cheat');
 
   const activeDaysCount = useMemo(
     () =>
@@ -197,6 +223,7 @@ export function MonthlyHeatmap({
                   cell={cell}
                   isToday={cell.date === todayStr}
                   isSelected={cell.date === selectedDate}
+                  restType={cell.date ? restDaysByDate?.get(cell.date) : undefined}
                   compact={compact}
                   onSelectDate={onSelectDate}
                 />
@@ -205,6 +232,31 @@ export function MonthlyHeatmap({
           ))}
         </View>
       </FadeSlideIn>
+
+      <View
+        style={[styles.legendRow, { borderTopColor: colors.borderSubtle }]}
+      >
+        <View style={styles.legendItem}>
+          <View
+            style={[styles.legendChip, { backgroundColor: restLegend.border }]}
+          >
+            <Text style={styles.restBadgeText}>R</Text>
+          </View>
+          <Text style={[typography.micro, { color: restLegend.text }]}>
+            Rest Day
+          </Text>
+        </View>
+        <View style={styles.legendItem}>
+          <View
+            style={[styles.legendChip, { backgroundColor: cheatLegend.border }]}
+          >
+            <Text style={styles.restBadgeText}>C</Text>
+          </View>
+          <Text style={[typography.micro, { color: cheatLegend.text }]}>
+            Cheat Day
+          </Text>
+        </View>
+      </View>
     </Card>
   );
 }
@@ -255,6 +307,44 @@ const styles = StyleSheet.create({
   dayCellFill: {
     flex: 1,
     borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  restBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    width: 14,
+    height: 14,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  restBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 8,
+    fontWeight: '800',
+    lineHeight: 10,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.md,
+    borderTopWidth: 1,
+    marginTop: spacing.sm + 2,
+    paddingTop: spacing.sm,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  legendChip: {
+    width: 14,
+    height: 14,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },

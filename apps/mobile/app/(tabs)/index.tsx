@@ -216,6 +216,11 @@ export default function HomeScreen() {
     [restDays, selectedDate]
   );
 
+  const restDaysByDate = useMemo(
+    () => new Map(restDays.map((r) => [r.restDate, r.dayType])),
+    [restDays]
+  );
+
   const { pendingItems, completedItems } = useMemo(() => {
     const pending: ActivityWithSchedule[] = [];
     const completed: ActivityWithSchedule[] = [];
@@ -370,6 +375,7 @@ export default function HomeScreen() {
           todayStr={todayStr}
           selectedDate={selectedDate}
           weekAnchorDate={weekAnchorDate}
+          restDaysByDate={restDaysByDate}
           getDaySummary={getDaySummary}
           onSelectDate={setSelectedDate}
           onPreviousWeek={handlePreviousWeek}

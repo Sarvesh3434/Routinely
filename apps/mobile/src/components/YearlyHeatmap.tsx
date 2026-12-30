@@ -1,11 +1,11 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import type { YearlyContributionGrid } from '@routinely/shared';
+import type { RestDayType, YearlyContributionGrid } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { FadeSlideIn, ScalePressable } from './AnimatedPrimitives';
 import { Card } from './Card';
-import { getHeatmapCellColor } from './heatmapColors';
+import { getHeatmapCellColor, getRestDayStyle } from './heatmapColors';
 
 const CELL_SIZE = 13;
 const CELL_GAP = 3;
@@ -15,6 +15,7 @@ interface YearlyHeatmapProps {
   grid: YearlyContributionGrid;
   todayStr: string;
   selectedDate: string;
+  restDaysByDate?: Map<string, RestDayType>;
   onSelectDate: (dateStr: string) => void;
   onPreviousYear: () => void;
   onNextYear: () => void;
@@ -24,11 +25,14 @@ export function YearlyHeatmap({
   grid,
   todayStr,
   selectedDate,
+  restDaysByDate,
   onSelectDate,
   onPreviousYear,
   onNextYear,
 }: YearlyHeatmapProps) {
-  const { colors } = useTheme();
+  const { colors, resolvedScheme } = useTheme();
+  const restLegend = getRestDayStyle(resolvedScheme, 'rest');
+  const cheatLegend = getRestDayStyle(resolvedScheme, 'cheat');
   const totalWidth = grid.weeks.length * COL_WIDTH;
 
   const legendLevels = [
@@ -129,15 +133,23 @@ export function YearlyHeatmap({
 
                     const isSelected = cell.date === selectedDate;
                     const isToday = cell.date === todayStr;
-                    const bgColor = getHeatmapCellColor(
-                      colors,
-                      cell.summary.cellState
-                    );
+                    const restType = restDaysByDate?.get(cell.date);
+                    const restVisual = restType
+                      ? getRestDayStyle(resolvedScheme, restType)
+                      : null;
+                    const bgColor = restVisual
+                      ? restVisual.dot
+                      : getHeatmapCellColor(colors, cell.summary.cellState);
 
                     return (
                       <Pressable
                         key={cell.key}
                         onPress={() => onSelectDate(cell.date)}
+                        accessibilityLabel={
+                          restVisual
+                            ? `${cell.date}: ${restVisual.label}`
+                            : `${cell.date}: ${cell.summary.completedCount}/${cell.summary.scheduledCount}`
+                        }
                         style={[
                           styles.daySquare,
                           {
@@ -162,6 +174,37 @@ export function YearlyHeatmap({
       </FadeSlideIn>
 
       <View style={styles.legendRow}>
+        <View
+          style={[
+            styles.legendSquare,
+            { backgroundColor: restLegend.dot, borderColor: restLegend.border },
+          ]}
+        />
+        <Text
+          style={[
+            typography.micro,
+            { color: restLegend.text, marginRight: 6 },
+          ]}
+        >
+          Rest
+        </Text>
+        <View
+          style={[
+            styles.legendSquare,
+            {
+              backgroundColor: cheatLegend.dot,
+              borderColor: cheatLegend.border,
+            },
+          ]}
+        />
+        <Text
+          style={[
+            typography.micro,
+            { color: cheatLegend.text, marginRight: 10 },
+          ]}
+        >
+          Cheat
+        </Text>
         <Text style={[typography.micro, { color: colors.textMuted }]}>Less</Text>
         {legendLevels.map((bg, idx) => (
           <View

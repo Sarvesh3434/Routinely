@@ -37,10 +37,16 @@ export default function AnalyticsScreen() {
     categories,
     logs,
     draftLogIds,
+    restDays,
     restDates,
     resolutions,
     getProgressForActivity,
   } = useActivities();
+
+  const restDaysByDate = useMemo(
+    () => new Map(restDays.map((r) => [r.restDate, r.dayType])),
+    [restDays]
+  );
 
   const today = useMemo(() => new Date(), []);
   const todayStr = useMemo(() => toLocalDateString(today), [today]);
@@ -479,6 +485,7 @@ export default function AnalyticsScreen() {
         grid={yearlyGrid}
         todayStr={todayStr}
         selectedDate={selectedDate}
+        restDaysByDate={restDaysByDate}
         onSelectDate={(dateStr) => {
           setSelectedDate(dateStr);
           const parsed = parseLocalDate(dateStr);
@@ -497,6 +504,7 @@ export default function AnalyticsScreen() {
         cells={monthCells}
         todayStr={todayStr}
         selectedDate={selectedDate}
+        restDaysByDate={restDaysByDate}
         onSelectDate={setSelectedDate}
         onPreviousMonth={handlePreviousMonth}
         onNextMonth={handleNextMonth}

@@ -106,6 +106,10 @@ export default function CalendarScreen() {
     () => new Map(categories.map((c) => [c.id, c])),
     [categories]
   );
+  const restDaysByDate = useMemo(
+    () => new Map(restDays.map((r) => [r.restDate, r.dayType])),
+    [restDays]
+  );
   const logsByActivity = useMemo(() => indexLogsByActivity(logs), [logs]);
 
   const getDaySummary = useCallback(
@@ -223,11 +227,14 @@ export default function CalendarScreen() {
   }, [selectedDate]);
 
   const relativeChip = useMemo(() => {
+    const restType = restDaysByDate.get(selectedDate);
+    if (restType === 'rest') return 'Rest Day';
+    if (restType === 'cheat') return 'Cheat Day';
     if (selectedDate === todayStr) return 'Today';
     if (selectedDate === addDays(todayStr, -1)) return 'Yesterday';
     if (selectedDate > todayStr) return 'Upcoming';
     return 'Past Record';
-  }, [selectedDate, todayStr]);
+  }, [restDaysByDate, selectedDate, todayStr]);
 
   const selectDateAndSyncCursors = (dateStr: string) => {
     setSelectedDate(dateStr);
@@ -421,6 +428,7 @@ export default function CalendarScreen() {
           cells={monthCells}
           todayStr={todayStr}
           selectedDate={selectedDate}
+          restDaysByDate={restDaysByDate}
           compact={isWide}
           onSelectDate={selectDateAndSyncCursors}
           onPreviousMonth={() =>
@@ -445,6 +453,7 @@ export default function CalendarScreen() {
           todayStr={todayStr}
           selectedDate={selectedDate}
           weekAnchorDate={weekAnchorDate}
+          restDaysByDate={restDaysByDate}
           getDaySummary={getDaySummary}
           onSelectDate={selectDateAndSyncCursors}
           onPreviousWeek={() => {

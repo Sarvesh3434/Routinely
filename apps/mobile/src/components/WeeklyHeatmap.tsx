@@ -9,6 +9,7 @@ import {
   getMondayWeekDates,
   parseLocalDate,
   type DaySummary,
+  type RestDayType,
 } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
 import {
@@ -17,7 +18,7 @@ import {
   ScalePressable,
 } from './AnimatedPrimitives';
 import { Card } from './Card';
-import { getHeatmapCellColor } from './heatmapColors';
+import { getHeatmapCellColor, getRestDayStyle } from './heatmapColors';
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -25,6 +26,7 @@ interface WeeklyHeatmapProps {
   todayStr: string;
   selectedDate: string;
   weekAnchorDate: string;
+  restDaysByDate?: Map<string, RestDayType>;
   getDaySummary: (dateStr: string) => DaySummary;
   onSelectDate: (dateStr: string) => void;
   onPreviousWeek: () => void;
@@ -39,6 +41,7 @@ function DayCell({
   dayNumber,
   isToday,
   isSelected,
+  restType,
   summary,
   onPress,
 }: {
@@ -47,27 +50,36 @@ function DayCell({
   dayNumber: number;
   isToday: boolean;
   isSelected: boolean;
+  restType?: RestDayType;
   summary: DaySummary;
   onPress: (dateStr: string) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, resolvedScheme } = useTheme();
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: withSpring(isSelected ? 1.06 : 1, { damping: 15 }) }],
   }));
 
-  const cellColor = getHeatmapCellColor(colors, summary.cellState);
+  const restVisual = restType ? getRestDayStyle(resolvedScheme, restType) : null;
+  const cellColor = restVisual
+    ? restVisual.bg
+    : getHeatmapCellColor(colors, summary.cellState);
 
   const highIntensity =
-    summary.cellState === 'level_3' || summary.cellState === 'level_4';
-  const isFuture = summary.cellState === 'future';
+    !restVisual &&
+    (summary.cellState === 'level_3' || summary.cellState === 'level_4');
+  const isFuture = !restVisual && summary.cellState === 'future';
 
   return (
     <ScalePressable
       onPress={() => onPress(dateStr)}
       scaleTo={0.92}
       accessibilityRole="button"
-      accessibilityLabel={`${weekdayLabel} ${dayNumber}, ${summary.percentage}% complete`}
+      accessibilityLabel={
+        restVisual
+          ? `${weekdayLabel} ${dayNumber}, ${restVisual.label}`
+          : `${weekdayLabel} ${dayNumber}, ${summary.percentage}% complete`
+      }
       accessibilityState={{ selected: isSelected }}
       style={styles.dayColumn}
     >
@@ -75,12 +87,14 @@ function DayCell({
         style={[
           typography.micro,
           {
-            color: isSelected
-              ? colors.accent
-              : isToday
-                ? colors.textPrimary
-                : colors.textSecondary,
-            fontWeight: isSelected || isToday ? '700' : '600',
+            color: restVisual
+              ? restVisual.text
+              : isSelected
+                ? colors.accent
+                : isToday
+                  ? colors.textPrimary
+                  : colors.textSecondary,
+            fontWeight: isSelected || isToday || restVisual ? '700' : '600',
           },
         ]}
       >
@@ -95,10 +109,12 @@ function DayCell({
             backgroundColor: cellColor,
             borderColor: isSelected
               ? colors.textPrimary
-              : isToday
-                ? colors.accent
-                : colors.borderSubtle,
-            borderWidth: isSelected ? 2 : isToday ? 1.5 : 1,
+              : restVisual
+                ? restVisual.border
+                : isToday
+                  ? colors.accent
+                  : colors.borderSubtle,
+            borderWidth: isSelected ? 2 : restVisual || isToday ? 1.5 : 1,
             opacity: isFuture ? 0.65 : 1,
           },
         ]}
@@ -107,17 +123,26 @@ function DayCell({
           style={[
             typography.caption,
             {
-              color: highIntensity
-                ? '#FFFFFF'
-                : isToday
-                  ? colors.accent
-                  : colors.textPrimary,
-              fontWeight: isSelected || isToday ? '700' : '500',
+              color: restVisual
+                ? restVisual.text
+                : highIntensity
+                  ? '#FFFFFF'
+                  : isToday
+                    ? colors.accent
+                    : colors.textPrimary,
+              fontWeight: isSelected || isToday || restVisual ? '700' : '500',
             },
           ]}
         >
           {dayNumber}
         </Text>
+        {restVisual ? (
+          <View
+            style={[styles.restTag, { backgroundColor: restVisual.border }]}
+          >
+            <Text style={styles.restTagText}>{restVisual.badge}</Text>
+          </View>
+        ) : null}
       </Animated.View>
 
       {isToday ? (
@@ -133,6 +158,7 @@ export function WeeklyHeatmap({
   todayStr,
   selectedDate,
   weekAnchorDate,
+  restDaysByDate,
   getDaySummary,
   onSelectDate,
   onPreviousWeek,
@@ -140,7 +166,7 @@ export function WeeklyHeatmap({
   onJumpToToday,
   canGoNextWeek,
 }: WeeklyHeatmapProps) {
-  const { colors } = useTheme();
+  const { colors, resolvedScheme } = useTheme();
 
   const weekDates = useMemo(
     () => getMondayWeekDates(parseLocalDate(weekAnchorDate)),
@@ -160,15 +186,20 @@ export function WeeklyHeatmap({
   const selectedSummary = getDaySummary(selectedDate);
   const showTodayPill = selectedDate !== todayStr || canGoNextWeek;
 
+  const selectedRestType = restDaysByDate?.get(selectedDate);
+
   const statusText = useMemo(() => {
+    if (selectedRestType) {
+      return `${getRestDayStyle(resolvedScheme, selectedRestType).label} scheduled · Streak protected`;
+    }
     if (selectedSummary.cellState === 'future') {
       return `${selectedSummary.scheduledCount} scheduled · Upcoming`;
     }
     if (selectedSummary.scheduledCount === 0) {
       return 'No activities scheduled for this day';
     }
-    return `${selectedSummary.completedCount} of ${selectedSummary.scheduledCount} completed · ${selectedSummary.percentage}%`;
-  }, [selectedSummary]);
+    return `${selectedSummary.completedCount} of ${selectedSummary.scheduledCount} completed`;
+  }, [resolvedScheme, selectedRestType, selectedSummary]);
 
   return (
     <Card>
@@ -248,6 +279,7 @@ export function WeeklyHeatmap({
                 dayNumber={dayNum}
                 isToday={dateStr === todayStr}
                 isSelected={dateStr === selectedDate}
+                restType={restDaysByDate?.get(dateStr)}
                 summary={summary}
                 onPress={onSelectDate}
               />
@@ -312,6 +344,23 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  restTag: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    width: 15,
+    height: 15,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  restTagText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+    lineHeight: 11,
   },
   todayIndicator: {
     width: 5,

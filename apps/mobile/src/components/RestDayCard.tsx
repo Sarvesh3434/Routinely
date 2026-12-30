@@ -5,6 +5,7 @@ import type { RestDayType, ScheduledRestDay } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { ScalePressable } from './AnimatedPrimitives';
 import { Card } from './Card';
+import { getRestDayStyle } from './heatmapColors';
 
 interface RestDayCardProps {
   dateStr: string;
@@ -25,9 +26,15 @@ export function RestDayCard({
   onSave,
   onRemove,
 }: RestDayCardProps) {
-  const { colors } = useTheme();
+  const { colors, resolvedScheme } = useTheme();
   const [note, setNote] = useState(existing?.note ?? '');
   const [saving, setSaving] = useState(false);
+
+  const restVisual = getRestDayStyle(resolvedScheme, 'rest');
+  const cheatVisual = getRestDayStyle(resolvedScheme, 'cheat');
+  const activeVisual = existing
+    ? getRestDayStyle(resolvedScheme, existing.dayType)
+    : null;
 
   useEffect(() => {
     setNote(existing?.note ?? '');
@@ -60,22 +67,35 @@ export function RestDayCard({
     <Card
       style={[
         styles.card,
-        existing ? { borderColor: colors.warning } : undefined,
+        activeVisual
+          ? {
+              backgroundColor: activeVisual.bg,
+              borderColor: activeVisual.border,
+            }
+          : undefined,
       ]}
     >
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-            {existing
-              ? existing.dayType === 'rest'
-                ? 'Rest Day Scheduled'
-                : 'Cheat Day Scheduled'
+          <Text
+            style={[
+              typography.titleSm,
+              { color: activeVisual ? activeVisual.text : colors.textPrimary },
+            ]}
+          >
+            {activeVisual
+              ? `${activeVisual.label} Scheduled`
               : isFuture
                 ? 'Plan Rest / Cheat Day'
                 : 'Mark Rest / Cheat Day'}
           </Text>
-          <Text style={[typography.micro, { color: colors.textMuted }]}>
-            {existing
+          <Text
+            style={[
+              typography.micro,
+              { color: activeVisual ? activeVisual.text : colors.textMuted },
+            ]}
+          >
+            {activeVisual
               ? `${dateStr} · Streak protected automatically`
               : isFuture
                 ? `Schedule ${dateStr} off in advance — streak stays safe`
@@ -111,11 +131,11 @@ export function RestDayCard({
             {
               backgroundColor:
                 existing?.dayType === 'rest'
-                  ? colors.accentSoft
+                  ? restVisual.border
                   : colors.surfaceSubtle,
               borderColor:
                 existing?.dayType === 'rest'
-                  ? colors.accent
+                  ? restVisual.border
                   : colors.borderSubtle,
             },
           ]}
@@ -123,9 +143,7 @@ export function RestDayCard({
           <BedDouble
             size={16}
             color={
-              existing?.dayType === 'rest'
-                ? colors.accent
-                : colors.textSecondary
+              existing?.dayType === 'rest' ? '#FFFFFF' : restVisual.text
             }
           />
           <Text
@@ -133,14 +151,12 @@ export function RestDayCard({
               typography.caption,
               {
                 color:
-                  existing?.dayType === 'rest'
-                    ? colors.accent
-                    : colors.textPrimary,
-                fontWeight: existing?.dayType === 'rest' ? '700' : '500',
+                  existing?.dayType === 'rest' ? '#FFFFFF' : restVisual.text,
+                fontWeight: existing?.dayType === 'rest' ? '700' : '600',
               },
             ]}
           >
-            Rest Day
+            Rest Day (R)
           </Text>
         </ScalePressable>
 
@@ -153,11 +169,11 @@ export function RestDayCard({
             {
               backgroundColor:
                 existing?.dayType === 'cheat'
-                  ? colors.accentSoft
+                  ? cheatVisual.border
                   : colors.surfaceSubtle,
               borderColor:
                 existing?.dayType === 'cheat'
-                  ? colors.accent
+                  ? cheatVisual.border
                   : colors.borderSubtle,
             },
           ]}
@@ -165,9 +181,7 @@ export function RestDayCard({
           <Coffee
             size={16}
             color={
-              existing?.dayType === 'cheat'
-                ? colors.accent
-                : colors.textSecondary
+              existing?.dayType === 'cheat' ? '#FFFFFF' : cheatVisual.text
             }
           />
           <Text
@@ -175,14 +189,12 @@ export function RestDayCard({
               typography.caption,
               {
                 color:
-                  existing?.dayType === 'cheat'
-                    ? colors.accent
-                    : colors.textPrimary,
-                fontWeight: existing?.dayType === 'cheat' ? '700' : '500',
+                  existing?.dayType === 'cheat' ? '#FFFFFF' : cheatVisual.text,
+                fontWeight: existing?.dayType === 'cheat' ? '700' : '600',
               },
             ]}
           >
-            Cheat Day
+            Cheat Day (C)
           </Text>
         </ScalePressable>
       </View>
