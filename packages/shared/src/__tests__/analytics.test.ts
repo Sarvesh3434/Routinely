@@ -161,3 +161,52 @@ test('computeOverallAnalytics aggregates stats, categories, and charts from actu
   assert.equal(analytics.charts.yearly.length, 4);
   assert.equal(analytics.activityStats.length, 2);
 });
+
+test('computeDaySummary excludes unlogged quick-increment drafts on today until completed, explicitly logged, or past midnight', () => {
+  const qtyActivity: Activity = {
+    ...makeDailyActivity('q1', '2026-12-30'),
+    trackingType: 'quantity',
+    targetValue: 3,
+    targetUnit: 'cups',
+  };
+  const draftLog: ActivityLog = {
+    ...makeLog('q1', '2026-12-30', 2),
+    targetValueSnapshot: 3,
+    targetUnitSnapshot: 'cups',
+    isCompleted: false,
+  };
+  const draftIds = new Set([draftLog.id]);
+  const logsMap = indexLogsByActivity([draftLog]);
+
+  // 1. Today with unlogged +1 draft (2/3): hidden from Today summary progress
+  const todayDraft = computeDaySummary({
+    items: [{ activity: qtyActivity, schedule: null }],
+    logsByActivity: logsMap,
+    dateStr: '2026-12-30',
+    todayStr: '2026-12-30',
+    draftLogIds: draftIds,
+  });
+  assert.equal(todayDraft.completedCount, 0);
+  assert.equal(todayDraft.percentage, 0);
+
+  // 2. Explicitly logged (removed from draftIds): partial 2/3 included in bar, completedCount still 0
+  const todayExplicit = computeDaySummary({
+    items: [{ activity: qtyActivity, schedule: null }],
+    logsByActivity: logsMap,
+    dateStr: '2026-12-30',
+    todayStr: '2026-12-30',
+    draftLogIds: new Set(),
+  });
+  assert.equal(todayExplicit.completedCount, 0);
+  assert.equal(todayExplicit.percentage, 67);
+
+  // 3. Past 12 AM (dateStr < todayStr): Day 1 partial 2/3 automatically counts
+  const pastMidnight = computeDaySummary({
+    items: [{ activity: qtyActivity, schedule: null }],
+    logsByActivity: logsMap,
+    dateStr: '2026-12-30',
+    todayStr: '2026-12-31',
+    draftLogIds: draftIds,
+  });
+  assert.equal(pastMidnight.percentage, 67);
+});

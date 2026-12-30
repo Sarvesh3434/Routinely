@@ -46,6 +46,7 @@ export default function HomeScreen() {
     activities,
     categories,
     logs,
+    draftLogIds,
     resolutions,
     getScheduledForDate,
     getProgressForActivity,
@@ -108,8 +109,9 @@ export default function HomeScreen() {
         logsByActivity,
         dateStr,
         todayStr,
+        draftLogIds,
       }),
-    [activities, logsByActivity, todayStr]
+    [activities, draftLogIds, logsByActivity, todayStr]
   );
 
   const selectedSummary = useMemo(
@@ -176,6 +178,7 @@ export default function HomeScreen() {
       activityId: item.activity.id,
       logDate: selectedDate,
       value: computeQuickIncrementValue(item, progress),
+      isExplicit: item.activity.trackingType === 'checkbox',
     });
   };
 

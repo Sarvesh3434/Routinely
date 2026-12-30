@@ -57,6 +57,7 @@ export default function CalendarScreen() {
     activities,
     categories,
     logs,
+    draftLogIds,
     getScheduledForDate,
     getProgressForActivity,
     logProgress,
@@ -109,8 +110,9 @@ export default function CalendarScreen() {
         logsByActivity,
         dateStr,
         todayStr,
+        draftLogIds,
       }),
-    [activities, logsByActivity, todayStr]
+    [activities, draftLogIds, logsByActivity, todayStr]
   );
 
   const selectedSummary = useMemo(
@@ -234,6 +236,7 @@ export default function CalendarScreen() {
       logDate: selectedDate,
       value: computeQuickIncrementValue(item, progress),
       reason: selectedDate < todayStr ? 'Edited from calendar' : null,
+      isExplicit: item.activity.trackingType === 'checkbox',
     });
   };
 

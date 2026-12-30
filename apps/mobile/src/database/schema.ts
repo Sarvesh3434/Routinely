@@ -262,4 +262,11 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE sync_metadata ADD COLUMN last_rollover_date TEXT;`,
     ],
   },
+  {
+    version: 4,
+    name: 'add_log_explicit_flag',
+    statements: [
+      `ALTER TABLE activity_logs ADD COLUMN is_explicit INTEGER NOT NULL DEFAULT 1;`,
+    ],
+  },
 ];

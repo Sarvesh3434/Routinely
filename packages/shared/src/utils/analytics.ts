@@ -153,8 +153,9 @@ export function computeDaySummary(params: {
   logsByActivity: Map<string, ActivityLog[]>;
   dateStr: string;
   todayStr: string;
+  draftLogIds?: Set<string>;
 }): DaySummary {
-  const { items, logsByActivity, dateStr, todayStr } = params;
+  const { items, logsByActivity, dateStr, todayStr, draftLogIds } = params;
 
   const scheduled = items.filter((item) =>
     isActivityScheduledOnDate(item.activity, item.schedule, dateStr)
@@ -187,7 +188,11 @@ export function computeDaySummary(params: {
       logsInPeriod: logsByActivity.get(item.activity.id) ?? [],
       anchorDateStr: dateStr,
     });
-    ratioSum += progress.ratio;
+    const isUnloggedTodayDraft =
+      dateStr === todayStr &&
+      !progress.isCompleted &&
+      Boolean(progress.todayLog && draftLogIds?.has(progress.todayLog.id));
+    ratioSum += isUnloggedTodayDraft ? 0 : progress.ratio;
     if (progress.isCompleted) {
       completedCount += 1;
     }

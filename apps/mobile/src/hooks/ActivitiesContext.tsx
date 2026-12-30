@@ -36,6 +36,7 @@ import {
   getDatabaseContext,
   listActivitiesWithSchedule,
   listCategories,
+  listDraftLogIds,
   listLogRevisions,
   listLogsInRange,
   listNotificationRules,
@@ -69,6 +70,7 @@ interface ActivitiesContextValue {
   categories: Category[];
   activities: ActivityWithSchedule[];
   logs: ActivityLog[];
+  draftLogIds: Set<string>;
   resolutions: ResolutionWithLinks[];
   reminders: NotificationRule[];
   refreshAll: () => Promise<void>;
@@ -89,6 +91,7 @@ interface ActivitiesContextValue {
     value: number;
     note?: string | null;
     reason?: string | null;
+    isExplicit?: boolean;
   }) => Promise<ActivityLog>;
   fetchLogRevisions: (activityLogId: string) => Promise<ActivityLogRevision[]>;
   addResolution: (input: CreateResolutionInput) => Promise<ResolutionWithLinks>;
@@ -131,6 +134,7 @@ export function ActivitiesProvider({
   const [categories, setCategories] = useState<Category[]>([]);
   const [activities, setActivities] = useState<ActivityWithSchedule[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [draftLogIds, setDraftLogIds] = useState<Set<string>>(() => new Set());
   const [resolutions, setResolutions] = useState<ResolutionWithLinks[]>([]);
   const [reminders, setReminders] = useState<NotificationRule[]>([]);
 
@@ -145,18 +149,26 @@ export function ActivitiesProvider({
     const yearStart = `${now.getFullYear() - 2}-01-01`;
     const yearEnd = `${now.getFullYear() + 1}-12-31`;
 
-    const [cats, acts, loadedLogs, loadedResolutions, loadedReminders] =
-      await Promise.all([
-        listCategories(db, userId),
-        listActivitiesWithSchedule(db, userId),
-        listLogsInRange(db, userId, yearStart, yearEnd),
-        listResolutionsWithLinks(db, userId),
-        listNotificationRules(db, userId),
-      ]);
+    const [
+      cats,
+      acts,
+      loadedLogs,
+      loadedDraftIds,
+      loadedResolutions,
+      loadedReminders,
+    ] = await Promise.all([
+      listCategories(db, userId),
+      listActivitiesWithSchedule(db, userId),
+      listLogsInRange(db, userId, yearStart, yearEnd),
+      listDraftLogIds(db, userId),
+      listResolutionsWithLinks(db, userId),
+      listNotificationRules(db, userId),
+    ]);
 
     setCategories(cats);
     setActivities(acts);
     setLogs(loadedLogs);
+    setDraftLogIds(loadedDraftIds);
     setResolutions(loadedResolutions);
     setReminders(loadedReminders);
     setLoading(false);
@@ -280,10 +292,18 @@ export function ActivitiesProvider({
       value: number;
       note?: string | null;
       reason?: string | null;
+      isExplicit?: boolean;
     }) => {
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
-      const log = await recordActivityProgress(db, userId, params, generateUuid);
+      const { isExplicit, ...input } = params;
+      const log = await recordActivityProgress(
+        db,
+        userId,
+        input,
+        generateUuid,
+        { isExplicit }
+      );
       await Promise.all([refreshAll(), refreshBootstrap()]);
       return log;
     },
@@ -457,6 +477,7 @@ export function ActivitiesProvider({
       categories,
       activities,
       logs,
+      draftLogIds,
       resolutions,
       reminders,
       refreshAll,
@@ -484,6 +505,7 @@ export function ActivitiesProvider({
       categories,
       activities,
       logs,
+      draftLogIds,
       resolutions,
       reminders,
       refreshAll,

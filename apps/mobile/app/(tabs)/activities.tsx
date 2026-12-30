@@ -68,6 +68,7 @@ export default function ActivitiesScreen() {
       activityId: item.activity.id,
       logDate: todayStr,
       value: computeQuickIncrementValue(item, progress),
+      isExplicit: item.activity.trackingType === 'checkbox',
     });
   };
 

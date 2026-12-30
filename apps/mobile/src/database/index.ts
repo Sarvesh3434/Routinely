@@ -32,6 +32,7 @@ export {
 } from './client';
 export {
   finalizeEndedDaysSnapshot,
+  listDraftLogIds,
   listLogRevisions,
   listLogsInRange,
   recordActivityProgress,

@@ -113,11 +113,24 @@ export async function listLogRevisions(
   return rows.map(mapRevisionRow);
 }
 
+export async function listDraftLogIds(
+  db: SQLiteExecutor,
+  userId: string
+): Promise<Set<string>> {
+  const rows = await db.getAllAsync<{ id: string }>(
+    `SELECT id FROM activity_logs
+     WHERE user_id = ? AND deleted_at IS NULL AND is_explicit = 0 AND is_completed = 0`,
+    userId
+  );
+  return new Set(rows.map((r) => r.id));
+}
+
 export async function recordActivityProgress(
   db: SQLiteExecutor,
   userId: string,
   rawInput: RecordProgressInput,
-  generateId: () => string
+  generateId: () => string,
+  options?: { isExplicit?: boolean }
 ): Promise<ActivityLog> {
   const input = recordProgressInputSchema.parse(rawInput);
 
@@ -168,6 +181,8 @@ export async function recordActivityProgress(
   const normalizedValue =
     activity.tracking_type === 'checkbox' ? (input.value >= 1 ? 1 : 0) : input.value;
   const isCompleted = normalizedValue >= targetSnapshot;
+  const effectiveExplicit =
+    isCompleted || options?.isExplicit !== false ? 1 : 0;
 
   const existingRow = await db.getFirstAsync<ActivityLogRow>(
     `SELECT * FROM activity_logs
@@ -203,8 +218,8 @@ export async function recordActivityProgress(
         `INSERT INTO activity_logs (
           id, user_id, activity_id, log_date, value,
           target_value_snapshot, target_unit_snapshot, is_completed, note,
-          version, created_at, updated_at, deleted_at, sync_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 'pending')`,
+          is_explicit, version, created_at, updated_at, deleted_at, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 'pending')`,
         newLog.id,
         userId,
         newLog.activityId,
@@ -214,6 +229,7 @@ export async function recordActivityProgress(
         newLog.targetUnitSnapshot,
         newLog.isCompleted ? 1 : 0,
         newLog.note,
+        effectiveExplicit,
         now,
         now
       );
@@ -262,11 +278,12 @@ export async function recordActivityProgress(
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `UPDATE activity_logs
-       SET value = ?, is_completed = ?, note = ?, version = ?, updated_at = ?, sync_status = 'pending'
+       SET value = ?, is_completed = ?, note = ?, is_explicit = ?, version = ?, updated_at = ?, sync_status = 'pending'
        WHERE id = ? AND user_id = ?`,
       updatedLog.value,
       updatedLog.isCompleted ? 1 : 0,
       updatedLog.note,
+      effectiveExplicit,
       nextVersion,
       now,
       existingRow.id,
@@ -444,6 +461,14 @@ export async function finalizeEndedDaysSnapshot(
         finalizedCount += 1;
       }
     }
+
+    await db.runAsync(
+      `UPDATE activity_logs
+       SET is_explicit = 1
+       WHERE user_id = ? AND log_date < ? AND deleted_at IS NULL AND is_explicit = 0`,
+      userId,
+      currentTodayStr
+    );
 
     await db.runAsync(
       `UPDATE sync_metadata SET last_rollover_date = ? WHERE user_id = ?`,
