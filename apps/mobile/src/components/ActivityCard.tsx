@@ -27,6 +27,7 @@ interface ActivityCardProps {
   showPercentage?: boolean;
   showManagementActions?: boolean;
   onQuickToggleOrIncrement: () => void;
+  onToggleComplete?: () => void;
   onOpenLogModal: () => void;
   onEdit?: () => void;
   onTogglePause?: () => void;
@@ -41,6 +42,7 @@ export function ActivityCard({
   showPercentage = false,
   showManagementActions = false,
   onQuickToggleOrIncrement,
+  onToggleComplete,
   onOpenLogModal,
   onEdit,
   onTogglePause,
@@ -68,7 +70,11 @@ export function ActivityCard({
     <Card
       style={
         progress.isCompleted
-          ? { borderColor: colors.accentSoft }
+          ? {
+              backgroundColor: colors.surfaceSubtle,
+              borderColor: colors.borderSubtle,
+              opacity: 0.72,
+            }
           : undefined
       }
     >
@@ -116,13 +122,35 @@ export function ActivityCard({
             ) : null}
           </View>
 
-          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+          <Text
+            style={[
+              typography.titleSm,
+              {
+                color: progress.isCompleted
+                  ? colors.textMuted
+                  : colors.textPrimary,
+                textDecorationLine: progress.isCompleted
+                  ? 'line-through'
+                  : 'none',
+              },
+            ]}
+          >
             {activity.title}
           </Text>
           {activity.description ? (
             <Text
               numberOfLines={2}
-              style={[typography.caption, { color: colors.textSecondary }]}
+              style={[
+                typography.caption,
+                {
+                  color: progress.isCompleted
+                    ? colors.textMuted
+                    : colors.textSecondary,
+                  textDecorationLine: progress.isCompleted
+                    ? 'line-through'
+                    : 'none',
+                },
+              ]}
             >
               {activity.description}
             </Text>
@@ -130,11 +158,50 @@ export function ActivityCard({
         </View>
 
         {activity.status === 'active' ? (
-          isCheckbox ? (
+          <View style={styles.numericActions}>
+            {!isCheckbox ? (
+              <>
+                <ScalePressable
+                  onPress={onQuickToggleOrIncrement}
+                  scaleTo={0.92}
+                  style={[
+                    styles.stepBtn,
+                    {
+                      backgroundColor: colors.accentSoft,
+                      borderColor: colors.accent,
+                    },
+                  ]}
+                >
+                  <Plus size={16} color={colors.accent} />
+                  <Text style={[typography.caption, { color: colors.accent }]}>
+                    1
+                  </Text>
+                </ScalePressable>
+                <ScalePressable
+                  onPress={onOpenLogModal}
+                  scaleTo={0.92}
+                  style={[
+                    styles.logBtn,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[typography.caption, { color: colors.textPrimary }]}
+                  >
+                    Log
+                  </Text>
+                </ScalePressable>
+              </>
+            ) : null}
+
             <ScalePressable
-              onPress={onQuickToggleOrIncrement}
+              onPress={onToggleComplete ?? onQuickToggleOrIncrement}
               scaleTo={0.9}
               accessibilityRole="checkbox"
+              accessibilityLabel={`Mark ${activity.title} complete`}
               accessibilityState={{ checked: progress.isCompleted }}
             >
               <Animated.View
@@ -143,56 +210,20 @@ export function ActivityCard({
                   checkAnimatedStyle,
                   {
                     backgroundColor: progress.isCompleted
-                      ? colors.accent
+                      ? colors.success
                       : colors.surfaceSubtle,
                     borderColor: progress.isCompleted
-                      ? colors.accent
+                      ? colors.success
                       : colors.border,
                   },
                 ]}
               >
                 {progress.isCompleted ? (
-                  <Check size={20} color={colors.accentText} />
+                  <Check size={20} color="#FFFFFF" />
                 ) : null}
               </Animated.View>
             </ScalePressable>
-          ) : (
-            <View style={styles.numericActions}>
-              <ScalePressable
-                onPress={onQuickToggleOrIncrement}
-                scaleTo={0.92}
-                style={[
-                  styles.stepBtn,
-                  {
-                    backgroundColor: colors.accentSoft,
-                    borderColor: colors.accent,
-                  },
-                ]}
-              >
-                <Plus size={16} color={colors.accent} />
-                <Text style={[typography.caption, { color: colors.accent }]}>
-                  1
-                </Text>
-              </ScalePressable>
-              <ScalePressable
-                onPress={onOpenLogModal}
-                scaleTo={0.92}
-                style={[
-                  styles.logBtn,
-                  {
-                    backgroundColor: colors.surfaceSubtle,
-                    borderColor: colors.borderSubtle,
-                  },
-                ]}
-              >
-                <Text
-                  style={[typography.caption, { color: colors.textPrimary }]}
-                >
-                  Log
-                </Text>
-              </ScalePressable>
-            </View>
-          )
+          </View>
         ) : null}
       </View>
 

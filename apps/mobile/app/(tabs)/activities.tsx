@@ -19,6 +19,10 @@ import type { ActivityWithSchedule } from '../../src/database';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
 import { confirmAction } from '../../src/utils/alerts';
+import {
+  computeQuickIncrementValue,
+  computeToggleCompleteValue,
+} from '../../src/utils/activityActions';
 
 const STATUS_TABS: { value: ActivityStatus; label: string }[] = [
   { value: 'active', label: 'Active' },
@@ -60,19 +64,20 @@ export default function ActivitiesScreen() {
 
   const handleQuickToggleOrIncrement = async (item: ActivityWithSchedule) => {
     const progress = getProgressForActivity(item, todayStr);
-    if (item.activity.trackingType === 'checkbox') {
-      await logProgress({
-        activityId: item.activity.id,
-        logDate: todayStr,
-        value: progress.todayValue >= 1 ? 0 : 1,
-      });
-    } else {
-      await logProgress({
-        activityId: item.activity.id,
-        logDate: todayStr,
-        value: Number((progress.todayValue + 1).toFixed(2)),
-      });
-    }
+    await logProgress({
+      activityId: item.activity.id,
+      logDate: todayStr,
+      value: computeQuickIncrementValue(item, progress),
+    });
+  };
+
+  const handleToggleComplete = async (item: ActivityWithSchedule) => {
+    const progress = getProgressForActivity(item, todayStr);
+    await logProgress({
+      activityId: item.activity.id,
+      logDate: todayStr,
+      value: computeToggleCompleteValue(item, progress),
+    });
   };
 
   const confirmDelete = (item: ActivityWithSchedule) => {
@@ -262,6 +267,7 @@ export default function ActivitiesScreen() {
               onQuickToggleOrIncrement={() =>
                 void handleQuickToggleOrIncrement(item)
               }
+              onToggleComplete={() => void handleToggleComplete(item)}
               onOpenLogModal={() => setModalItem(item)}
               onEdit={() => router.push(`/activity/${item.activity.id}`)}
               onTogglePause={() =>

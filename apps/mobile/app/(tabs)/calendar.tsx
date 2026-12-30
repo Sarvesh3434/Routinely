@@ -39,6 +39,10 @@ import {
 import type { ActivityWithSchedule } from '../../src/database';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
+import {
+  computeQuickIncrementValue,
+  computeToggleCompleteValue,
+} from '../../src/utils/activityActions';
 
 type CalendarViewMode = 'monthly' | 'weekly' | 'daily';
 type CalendarRecordFilter = 'all' | 'completed' | 'pending' | 'historical';
@@ -225,21 +229,23 @@ export default function CalendarScreen() {
   const handleQuickToggleOrIncrement = async (item: ActivityWithSchedule) => {
     if (isViewingFuture) return;
     const progress = getProgressForActivity(item, selectedDate);
-    if (item.activity.trackingType === 'checkbox') {
-      await logProgress({
-        activityId: item.activity.id,
-        logDate: selectedDate,
-        value: progress.todayValue >= 1 ? 0 : 1,
-        reason: selectedDate < todayStr ? 'Edited from calendar' : null,
-      });
-    } else {
-      await logProgress({
-        activityId: item.activity.id,
-        logDate: selectedDate,
-        value: Number((progress.todayValue + 1).toFixed(2)),
-        reason: selectedDate < todayStr ? 'Edited from calendar' : null,
-      });
-    }
+    await logProgress({
+      activityId: item.activity.id,
+      logDate: selectedDate,
+      value: computeQuickIncrementValue(item, progress),
+      reason: selectedDate < todayStr ? 'Edited from calendar' : null,
+    });
+  };
+
+  const handleToggleComplete = async (item: ActivityWithSchedule) => {
+    if (isViewingFuture) return;
+    const progress = getProgressForActivity(item, selectedDate);
+    await logProgress({
+      activityId: item.activity.id,
+      logDate: selectedDate,
+      value: computeToggleCompleteValue(item, progress),
+      reason: selectedDate < todayStr ? 'Edited from calendar' : null,
+    });
   };
 
   const openRevisionHistory = async (
@@ -533,6 +539,7 @@ export default function CalendarScreen() {
                     onQuickToggleOrIncrement={() =>
                       void handleQuickToggleOrIncrement(item)
                     }
+                    onToggleComplete={() => void handleToggleComplete(item)}
                     onOpenLogModal={() => {
                       if (!isViewingFuture) setModalItem(item);
                     }}

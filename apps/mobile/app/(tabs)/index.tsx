@@ -27,6 +27,10 @@ import type { ActivityWithSchedule } from '../../src/database';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { useSync } from '../../src/hooks/SyncContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
+import {
+  computeQuickIncrementValue,
+  computeToggleCompleteValue,
+} from '../../src/utils/activityActions';
 
 function getGreeting(hour: number): string {
   if (hour < 12) return 'Good morning';
@@ -168,19 +172,21 @@ export default function HomeScreen() {
   const handleQuickToggleOrIncrement = async (item: ActivityWithSchedule) => {
     if (isViewingFuture) return;
     const progress = getProgressForActivity(item, selectedDate);
-    if (item.activity.trackingType === 'checkbox') {
-      await logProgress({
-        activityId: item.activity.id,
-        logDate: selectedDate,
-        value: progress.todayValue >= 1 ? 0 : 1,
-      });
-    } else {
-      await logProgress({
-        activityId: item.activity.id,
-        logDate: selectedDate,
-        value: Number((progress.todayValue + 1).toFixed(2)),
-      });
-    }
+    await logProgress({
+      activityId: item.activity.id,
+      logDate: selectedDate,
+      value: computeQuickIncrementValue(item, progress),
+    });
+  };
+
+  const handleToggleComplete = async (item: ActivityWithSchedule) => {
+    if (isViewingFuture) return;
+    const progress = getProgressForActivity(item, selectedDate);
+    await logProgress({
+      activityId: item.activity.id,
+      logDate: selectedDate,
+      value: computeToggleCompleteValue(item, progress),
+    });
   };
 
   const modalProgress = modalItem
@@ -393,6 +399,11 @@ export default function HomeScreen() {
                 onQuickToggleOrIncrement={() => {
                   if (!isViewingFuture) {
                     void handleQuickToggleOrIncrement(item);
+                  }
+                }}
+                onToggleComplete={() => {
+                  if (!isViewingFuture) {
+                    void handleToggleComplete(item);
                   }
                 }}
               onOpenLogModal={() => {
