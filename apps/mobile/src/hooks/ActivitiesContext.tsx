@@ -20,6 +20,8 @@ import {
   type CreateCategoryInput,
   type CreateNotificationRuleInput,
   type CreateResolutionInput,
+  type DailyCheckIn,
+  type DailyMood,
   type NotificationRule,
   type PeriodProgress,
   type ResolutionProgressSummary,
@@ -36,6 +38,7 @@ import {
   getDatabaseContext,
   listActivitiesWithSchedule,
   listCategories,
+  listDailyCheckIns,
   listDraftLogIds,
   listLogRevisions,
   listLogsInRange,
@@ -51,6 +54,7 @@ import {
   updateActivity,
   updateNotificationRule,
   updateResolution,
+  upsertDailyCheckIn,
   type ActivityWithSchedule,
   type ResolutionWithLinks,
 } from '../database';
@@ -71,6 +75,7 @@ interface ActivitiesContextValue {
   activities: ActivityWithSchedule[];
   logs: ActivityLog[];
   draftLogIds: Set<string>;
+  checkIns: DailyCheckIn[];
   resolutions: ResolutionWithLinks[];
   reminders: NotificationRule[];
   refreshAll: () => Promise<void>;
@@ -93,6 +98,12 @@ interface ActivitiesContextValue {
     reason?: string | null;
     isExplicit?: boolean;
   }) => Promise<ActivityLog>;
+  saveCheckIn: (input: {
+    checkInDate: string;
+    mood: DailyMood;
+    energy?: number;
+    note?: string | null;
+  }) => Promise<DailyCheckIn>;
   fetchLogRevisions: (activityLogId: string) => Promise<ActivityLogRevision[]>;
   addResolution: (input: CreateResolutionInput) => Promise<ResolutionWithLinks>;
   editResolution: (
@@ -135,6 +146,7 @@ export function ActivitiesProvider({
   const [activities, setActivities] = useState<ActivityWithSchedule[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [draftLogIds, setDraftLogIds] = useState<Set<string>>(() => new Set());
+  const [checkIns, setCheckIns] = useState<DailyCheckIn[]>([]);
   const [resolutions, setResolutions] = useState<ResolutionWithLinks[]>([]);
   const [reminders, setReminders] = useState<NotificationRule[]>([]);
 
@@ -154,6 +166,7 @@ export function ActivitiesProvider({
       acts,
       loadedLogs,
       loadedDraftIds,
+      loadedCheckIns,
       loadedResolutions,
       loadedReminders,
     ] = await Promise.all([
@@ -161,6 +174,7 @@ export function ActivitiesProvider({
       listActivitiesWithSchedule(db, userId),
       listLogsInRange(db, userId, yearStart, yearEnd),
       listDraftLogIds(db, userId),
+      listDailyCheckIns(db, userId),
       listResolutionsWithLinks(db, userId),
       listNotificationRules(db, userId),
     ]);
@@ -169,6 +183,7 @@ export function ActivitiesProvider({
     setActivities(acts);
     setLogs(loadedLogs);
     setDraftLogIds(loadedDraftIds);
+    setCheckIns(loadedCheckIns);
     setResolutions(loadedResolutions);
     setReminders(loadedReminders);
     setLoading(false);
@@ -308,6 +323,22 @@ export function ActivitiesProvider({
       return log;
     },
     [refreshAll, refreshBootstrap, userId]
+  );
+
+  const saveCheckIn = useCallback(
+    async (input: {
+      checkInDate: string;
+      mood: DailyMood;
+      energy?: number;
+      note?: string | null;
+    }) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const saved = await upsertDailyCheckIn(db, userId, input, generateUuid);
+      await refreshAll();
+      return saved;
+    },
+    [refreshAll, userId]
   );
 
   const fetchLogRevisions = useCallback(
@@ -478,6 +509,7 @@ export function ActivitiesProvider({
       activities,
       logs,
       draftLogIds,
+      checkIns,
       resolutions,
       reminders,
       refreshAll,
@@ -487,6 +519,7 @@ export function ActivitiesProvider({
       changeActivityStatus,
       removeActivity,
       logProgress,
+      saveCheckIn,
       fetchLogRevisions,
       addResolution,
       editResolution,
@@ -506,6 +539,7 @@ export function ActivitiesProvider({
       activities,
       logs,
       draftLogIds,
+      checkIns,
       resolutions,
       reminders,
       refreshAll,
@@ -515,6 +549,7 @@ export function ActivitiesProvider({
       changeActivityStatus,
       removeActivity,
       logProgress,
+      saveCheckIn,
       fetchLogRevisions,
       addResolution,
       editResolution,

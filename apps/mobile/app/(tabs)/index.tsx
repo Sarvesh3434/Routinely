@@ -1,7 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Flame, Plus, PlusCircle, Target, User } from 'lucide-react-native';
+import {
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  Plus,
+  PlusCircle,
+  Target,
+  User,
+} from 'lucide-react-native';
 import {
   addDays,
   calculateStreaks,
@@ -9,16 +17,19 @@ import {
   getMondayWeekDates,
   indexLogsByActivity,
   parseLocalDate,
-  toLocalDateString,
   type DaySummary,
+  type QuickLogMatch,
 } from '@routinely/shared';
 import {
   ActivityCard,
   AnimatedProgressBar,
   Card,
+  DailyCheckInCard,
   FadeSlideIn,
+  FocusTimerModal,
   ProgressLogModal,
   PulsingDot,
+  QuickLogBar,
   ScalePressable,
   ScreenContainer,
   WeeklyHeatmap,
@@ -47,10 +58,12 @@ export default function HomeScreen() {
     categories,
     logs,
     draftLogIds,
+    checkIns,
     resolutions,
     getScheduledForDate,
     getProgressForActivity,
     logProgress,
+    saveCheckIn,
   } = useActivities();
 
   const { greeting, formattedToday, currentMonday } = useMemo(() => {
@@ -72,6 +85,8 @@ export default function HomeScreen() {
   const [weekAnchorDate, setWeekAnchorDate] = useState(todayStr);
   const prevTodayRef = useRef(todayStr);
   const [modalItem, setModalItem] = useState<ActivityWithSchedule | null>(null);
+  const [timerItem, setTimerItem] = useState<ActivityWithSchedule | null>(null);
+  const [showCompleted, setShowCompleted] = useState(true);
 
   useEffect(() => {
     if (prevTodayRef.current !== todayStr) {
@@ -190,6 +205,44 @@ export default function HomeScreen() {
       logDate: selectedDate,
       value: computeToggleCompleteValue(item, progress),
     });
+  };
+
+  const selectedCheckIn = useMemo(
+    () => checkIns.find((c) => c.checkInDate === selectedDate) ?? null,
+    [checkIns, selectedDate]
+  );
+
+  const { pendingItems, completedItems } = useMemo(() => {
+    const pending: ActivityWithSchedule[] = [];
+    const completed: ActivityWithSchedule[] = [];
+    for (const item of selectedItems) {
+      if (getProgressForActivity(item, selectedDate).isCompleted) {
+        completed.push(item);
+      } else {
+        pending.push(item);
+      }
+    }
+    return { pendingItems: pending, completedItems: completed };
+  }, [getProgressForActivity, selectedDate, selectedItems]);
+
+  const handleApplyQuickMatches = async (matches: QuickLogMatch[]) => {
+    if (isViewingFuture) return;
+    for (const m of matches) {
+      const target = activities.find((a) => a.activity.id === m.activityId);
+      if (!target) continue;
+      const progress = getProgressForActivity(target, selectedDate);
+      const nextValue =
+        m.trackingType === 'checkbox'
+          ? 1
+          : Number((progress.todayValue + m.value).toFixed(2));
+      await logProgress({
+        activityId: m.activityId,
+        logDate: selectedDate,
+        value: nextValue,
+        reason: 'Logged via Quick Log',
+        isExplicit: true,
+      });
+    }
   };
 
   const modalProgress = modalItem
@@ -318,6 +371,18 @@ export default function HomeScreen() {
         />
       </FadeSlideIn>
 
+      {!isViewingFuture ? (
+        <FadeSlideIn delayMs={95}>
+          <DailyCheckInCard
+            dateStr={selectedDate}
+            existing={selectedCheckIn}
+            onSave={async (input) => {
+              await saveCheckIn(input);
+            }}
+          />
+        </FadeSlideIn>
+      ) : null}
+
       <FadeSlideIn delayMs={110}>
         <ScalePressable onPress={() => router.push('/resolutions')} scaleTo={0.985}>
           <Card>
@@ -361,6 +426,14 @@ export default function HomeScreen() {
         </ScalePressable>
       </View>
 
+      {!isViewingFuture && activities.length > 0 ? (
+        <QuickLogBar
+          activities={activities.map((a) => a.activity)}
+          disabled={isViewingFuture}
+          onApplyMatches={handleApplyQuickMatches}
+        />
+      ) : null}
+
       {selectedItems.length === 0 ? (
         <FadeSlideIn delayMs={140}>
           <ScalePressable onPress={() => router.push('/activity/new')} scaleTo={0.985}>
@@ -389,8 +462,8 @@ export default function HomeScreen() {
         </FadeSlideIn>
       ) : (
         <View style={styles.listGap}>
-          {selectedItems.map((item, index) => (
-            <FadeSlideIn key={item.activity.id} delayMs={Math.min(index * 45, 220)}>
+          {pendingItems.map((item, index) => (
+            <FadeSlideIn key={item.activity.id} delayMs={Math.min(index * 40, 180)}>
               <ActivityCard
                 activity={item.activity}
                 category={
@@ -409,16 +482,97 @@ export default function HomeScreen() {
                     void handleToggleComplete(item);
                   }
                 }}
-              onOpenLogModal={() => {
-                if (!isViewingFuture) {
-                  setModalItem(item);
-                }
-              }}
-            />
+                onOpenLogModal={() => {
+                  if (!isViewingFuture) {
+                    setModalItem(item);
+                  }
+                }}
+                onOpenTimer={() => {
+                  if (!isViewingFuture) {
+                    setTimerItem(item);
+                  }
+                }}
+              />
             </FadeSlideIn>
           ))}
+
+          {completedItems.length > 0 ? (
+            <View style={styles.completedSection}>
+              <ScalePressable
+                scaleTo={0.97}
+                onPress={() => setShowCompleted((v) => !v)}
+                style={[
+                  styles.completedToggle,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              >
+                <Text style={[typography.caption, { color: colors.textMuted }]}>
+                  Completed ({completedItems.length})
+                </Text>
+                {showCompleted ? (
+                  <ChevronUp size={16} color={colors.textMuted} />
+                ) : (
+                  <ChevronDown size={16} color={colors.textMuted} />
+                )}
+              </ScalePressable>
+
+              {showCompleted
+                ? completedItems.map((item) => (
+                    <ActivityCard
+                      key={item.activity.id}
+                      activity={item.activity}
+                      category={
+                        item.activity.categoryId
+                          ? (categoryById.get(item.activity.categoryId) ?? null)
+                          : null
+                      }
+                      progress={getProgressForActivity(item, selectedDate)}
+                      onQuickToggleOrIncrement={() => {
+                        if (!isViewingFuture) {
+                          void handleQuickToggleOrIncrement(item);
+                        }
+                      }}
+                      onToggleComplete={() => {
+                        if (!isViewingFuture) {
+                          void handleToggleComplete(item);
+                        }
+                      }}
+                      onOpenLogModal={() => {
+                        if (!isViewingFuture) {
+                          setModalItem(item);
+                        }
+                      }}
+                    />
+                  ))
+                : null}
+            </View>
+          ) : null}
         </View>
       )}
+
+      <FocusTimerModal
+        visible={timerItem !== null}
+        activity={timerItem?.activity ?? null}
+        onClose={() => setTimerItem(null)}
+        onLogElapsed={async (elapsedMinutes) => {
+          if (!timerItem || isViewingFuture) return;
+          const progress = getProgressForActivity(timerItem, selectedDate);
+          const unitLower = timerItem.activity.targetUnit.toLowerCase();
+          const delta = unitLower.startsWith('h')
+            ? Number((elapsedMinutes / 60).toFixed(2))
+            : elapsedMinutes;
+          await logProgress({
+            activityId: timerItem.activity.id,
+            logDate: selectedDate,
+            value: Number((progress.todayValue + delta).toFixed(2)),
+            reason: `Focus session (${elapsedMinutes} min)`,
+            isExplicit: true,
+          });
+        }}
+      />
 
       <ProgressLogModal
         visible={modalItem !== null}
@@ -517,6 +671,19 @@ const styles = StyleSheet.create({
   },
   listGap: {
     gap: spacing.md,
+  },
+  completedSection: {
+    gap: spacing.sm + 2,
+    marginTop: spacing.xs,
+  },
+  completedToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 4,
+    borderRadius: radius.md,
+    borderWidth: 1,
   },
   emptyState: {
     alignItems: 'center',

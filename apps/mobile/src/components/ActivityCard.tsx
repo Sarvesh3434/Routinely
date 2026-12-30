@@ -13,6 +13,7 @@ import {
   Pause,
   Play,
   Plus,
+  Timer,
   Trash2,
 } from 'lucide-react-native';
 import type { Activity, Category, PeriodProgress } from '@routinely/shared';
@@ -29,6 +30,7 @@ interface ActivityCardProps {
   onQuickToggleOrIncrement: () => void;
   onToggleComplete?: () => void;
   onOpenLogModal: () => void;
+  onOpenTimer?: () => void;
   onEdit?: () => void;
   onTogglePause?: () => void;
   onToggleArchive?: () => void;
@@ -44,6 +46,7 @@ export function ActivityCard({
   onQuickToggleOrIncrement,
   onToggleComplete,
   onOpenLogModal,
+  onOpenTimer,
   onEdit,
   onTogglePause,
   onToggleArchive,
@@ -159,6 +162,23 @@ export function ActivityCard({
 
         {activity.status === 'active' ? (
           <View style={styles.numericActions}>
+            {onOpenTimer && activity.trackingType === 'duration' ? (
+              <ScalePressable
+                onPress={onOpenTimer}
+                scaleTo={0.92}
+                accessibilityLabel={`Start focus timer for ${activity.title}`}
+                style={[
+                  styles.logBtn,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.borderSubtle,
+                    paddingHorizontal: spacing.sm + 2,
+                  },
+                ]}
+              >
+                <Timer size={15} color={colors.accent} />
+              </ScalePressable>
+            ) : null}
             {!isCheckbox ? (
               <>
                 <ScalePressable

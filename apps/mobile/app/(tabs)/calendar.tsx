@@ -29,6 +29,7 @@ import {
   ActivityCard,
   AnimatedProgressBar,
   Card,
+  DailyCheckInCard,
   FadeSlideIn,
   MonthlyHeatmap,
   ProgressLogModal,
@@ -58,9 +59,11 @@ export default function CalendarScreen() {
     categories,
     logs,
     draftLogIds,
+    checkIns,
     getScheduledForDate,
     getProgressForActivity,
     logProgress,
+    saveCheckIn,
     fetchLogRevisions,
   } = useActivities();
 
@@ -453,6 +456,16 @@ export default function CalendarScreen() {
           }}
           onJumpToToday={() => selectDateAndSyncCursors(todayStr)}
           canGoNextWeek={canGoNextWeek}
+        />
+      ) : null}
+
+      {!isViewingFuture ? (
+        <DailyCheckInCard
+          dateStr={selectedDate}
+          existing={checkIns.find((c) => c.checkInDate === selectedDate) ?? null}
+          onSave={async (input) => {
+            await saveCheckIn(input);
+          }}
         />
       ) : null}
     </View>

@@ -4,11 +4,14 @@ import {
   Award,
   CheckCircle2,
   Flame,
+  Sparkles,
   TrendingUp,
 } from 'lucide-react-native';
 import {
   computeDaySummary,
+  computeMilestones,
   computeOverallAnalytics,
+  computeWeeklyCoachSummary,
   getMonthCalendarCells,
   getYearlyContributionGrid,
   indexLogsByActivity,
@@ -29,8 +32,14 @@ import { radius, spacing, typography, useTheme } from '../../src/theme';
 
 export default function AnalyticsScreen() {
   const { colors } = useTheme();
-  const { activities, categories, logs, getProgressForActivity } =
-    useActivities();
+  const {
+    activities,
+    categories,
+    logs,
+    draftLogIds,
+    resolutions,
+    getProgressForActivity,
+  } = useActivities();
 
   const today = useMemo(() => new Date(), []);
   const todayStr = useMemo(() => toLocalDateString(today), [today]);
@@ -56,6 +65,27 @@ export default function AnalyticsScreen() {
         filterActivityId,
       }),
     [activities, logs, categories, todayStr, selectedYear, filterActivityId]
+  );
+
+  const weeklyCoach = useMemo(
+    () => computeWeeklyCoachSummary({ items: activities, logs, todayStr }),
+    [activities, logs, todayStr]
+  );
+
+  const milestones = useMemo(
+    () =>
+      computeMilestones({
+        items: activities,
+        logs,
+        resolutions: resolutions.map((r) => r.resolution),
+        todayStr,
+      }),
+    [activities, logs, resolutions, todayStr]
+  );
+
+  const unlockedCount = useMemo(
+    () => milestones.filter((m) => m.unlocked).length,
+    [milestones]
   );
 
   const monthCells = useMemo(
@@ -108,8 +138,9 @@ export default function AnalyticsScreen() {
         logsByActivity,
         dateStr: selectedDate,
         todayStr,
+        draftLogIds,
       }),
-    [activities, filterActivityId, logsByActivity, selectedDate, todayStr]
+    [activities, draftLogIds, filterActivityId, logsByActivity, selectedDate, todayStr]
   );
 
   const selectedDateFormatted = useMemo(() => {
@@ -300,6 +331,127 @@ export default function AnalyticsScreen() {
               {selectedYear}
             </Text>
           </View>
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.coachHeader}>
+          <Sparkles size={17} color={colors.accent} />
+          <Text style={[typography.titleSm, { color: colors.textPrimary, flex: 1 }]}>
+            Weekly Habit Coach
+          </Text>
+          <View
+            style={[styles.coachPill, { backgroundColor: colors.accentSoft }]}
+          >
+            <Text style={[typography.micro, { color: colors.accent }]}>
+              {weeklyCoach.completedLast7}/{weeklyCoach.scheduledLast7} (7d)
+            </Text>
+          </View>
+        </View>
+        <Text
+          style={[
+            typography.bodyMedium,
+            { color: colors.textPrimary, marginTop: spacing.xs },
+          ]}
+        >
+          {weeklyCoach.headline}
+        </Text>
+        <Text
+          style={[
+            typography.caption,
+            { color: colors.textSecondary, marginTop: 2 },
+          ]}
+        >
+          {weeklyCoach.tip}
+        </Text>
+        <View style={styles.coachChips}>
+          {weeklyCoach.bestWeekday ? (
+            <View
+              style={[
+                styles.coachMetaChip,
+                { backgroundColor: colors.surfaceSubtle },
+              ]}
+            >
+              <Text style={[typography.micro, { color: colors.textSecondary }]}>
+                Best day: {weeklyCoach.bestWeekday.label} ({weeklyCoach.bestWeekday.pct}%)
+              </Text>
+            </View>
+          ) : null}
+          {weeklyCoach.topHabitTitle ? (
+            <View
+              style={[
+                styles.coachMetaChip,
+                { backgroundColor: colors.surfaceSubtle },
+              ]}
+            >
+              <Text style={[typography.micro, { color: colors.textSecondary }]}>
+                Top: {weeklyCoach.topHabitTitle}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.coachHeader}>
+          <Award size={17} color={colors.accent} />
+          <Text style={[typography.titleSm, { color: colors.textPrimary, flex: 1 }]}>
+            Milestones & Badges
+          </Text>
+          <Text style={[typography.caption, { color: colors.accent }]}>
+            {unlockedCount}/{milestones.length} unlocked
+          </Text>
+        </View>
+        <View style={styles.badgeGrid}>
+          {milestones.map((badge) => {
+            const pct = Math.round((badge.current / badge.target) * 100);
+            return (
+              <View
+                key={badge.id}
+                style={[
+                  styles.badgeTile,
+                  {
+                    backgroundColor: badge.unlocked
+                      ? colors.accentSoft
+                      : colors.surfaceSubtle,
+                    borderColor: badge.unlocked
+                      ? colors.accent
+                      : colors.borderSubtle,
+                    opacity: badge.unlocked ? 1 : 0.72,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.caption,
+                    {
+                      color: badge.unlocked
+                        ? colors.accent
+                        : colors.textPrimary,
+                      fontWeight: '700',
+                    },
+                  ]}
+                >
+                  {badge.title}
+                </Text>
+                <Text
+                  numberOfLines={2}
+                  style={[typography.micro, { color: colors.textSecondary }]}
+                >
+                  {badge.description}
+                </Text>
+                <AnimatedProgressBar
+                  percentage={pct}
+                  color={badge.unlocked ? colors.accent : colors.textMuted}
+                  trackColor={colors.surface}
+                  height={4}
+                />
+                <Text style={[typography.micro, { color: colors.textMuted }]}>
+                  {badge.current}/{badge.target}
+                </Text>
+              </View>
+            );
+          })}
         </View>
       </Card>
 
@@ -556,5 +708,40 @@ const styles = StyleSheet.create({
   barFill: {
     height: '100%',
     borderRadius: radius.full,
+  },
+  coachHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  coachPill: {
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  coachChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs + 2,
+    marginTop: spacing.sm,
+  },
+  coachMetaChip: {
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+  },
+  badgeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  badgeTile: {
+    width: '48%',
+    flexGrow: 1,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    padding: spacing.md,
+    gap: 5,
   },
 });

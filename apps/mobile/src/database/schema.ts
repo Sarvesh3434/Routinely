@@ -269,4 +269,23 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE activity_logs ADD COLUMN is_explicit INTEGER NOT NULL DEFAULT 1;`,
     ],
   },
+  {
+    version: 5,
+    name: 'add_daily_checkins',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS daily_checkins (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        checkin_date TEXT NOT NULL,
+        mood TEXT NOT NULL CHECK (mood IN ('great', 'good', 'okay', 'low', 'rough')),
+        energy INTEGER NOT NULL DEFAULT 3,
+        note TEXT,
+        updated_at TEXT NOT NULL,
+        UNIQUE(user_id, checkin_date),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_daily_checkins_user_date
+        ON daily_checkins (user_id, checkin_date);`,
+    ],
+  },
 ];

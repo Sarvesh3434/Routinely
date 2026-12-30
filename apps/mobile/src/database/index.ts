@@ -25,6 +25,10 @@ export {
   softDeleteCategory,
 } from './categoryRepository';
 export {
+  listDailyCheckIns,
+  upsertDailyCheckIn,
+} from './checkInRepository';
+export {
   getActiveUserId,
   getDatabase,
   getDatabaseContext,

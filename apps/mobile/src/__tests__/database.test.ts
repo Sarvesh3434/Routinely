@@ -22,6 +22,10 @@ import {
 } from '../database/bootstrap';
 import { createCategory, listCategories } from '../database/categoryRepository';
 import {
+  listDailyCheckIns,
+  upsertDailyCheckIn,
+} from '../database/checkInRepository';
+import {
   finalizeEndedDaysSnapshot,
   listLogRevisions,
   listLogsInRange,
@@ -815,6 +819,50 @@ test('12 AM rollover preserves Day 1 partial progress, snapshots untouched tasks
     assert.equal(revisions.length, 1);
     assert.equal(revisions[0].previousValue, 8);
     assert.equal(revisions[0].newValue, 10);
+  } finally {
+    close();
+  }
+});
+
+test('daily check-ins upsert mood, energy, and note offline per date', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    const saved = await upsertDailyCheckIn(
+      executor,
+      userId,
+      {
+        checkInDate: '2026-12-30',
+        mood: 'good',
+        energy: 4,
+        note: 'Productive morning',
+      },
+      nextId
+    );
+    assert.equal(saved.mood, 'good');
+    assert.equal(saved.energy, 4);
+
+    const updated = await upsertDailyCheckIn(
+      executor,
+      userId,
+      {
+        checkInDate: '2026-12-30',
+        mood: 'great',
+        energy: 5,
+        note: 'Finished everything',
+      },
+      nextId
+    );
+    assert.equal(updated.id, saved.id);
+    assert.equal(updated.mood, 'great');
+
+    const list = await listDailyCheckIns(executor, userId);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].note, 'Finished everything');
   } finally {
     close();
   }

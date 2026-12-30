@@ -24,6 +24,7 @@ import {
   WifiOff,
 } from 'lucide-react-native';
 import {
+  computeMilestones,
   computeOverallAnalytics,
   toLocalDateString,
 } from '@routinely/shared';
@@ -69,6 +70,22 @@ export default function ProfileScreen() {
         selectedYear: today.getFullYear(),
       }),
     [activities, logs, categories, todayStr, today]
+  );
+
+  const milestones = useMemo(
+    () =>
+      computeMilestones({
+        items: activities,
+        logs,
+        resolutions: resolutions.map((r) => r.resolution),
+        todayStr,
+      }),
+    [activities, logs, resolutions, todayStr]
+  );
+
+  const unlockedBadges = useMemo(
+    () => milestones.filter((m) => m.unlocked),
+    [milestones]
   );
 
   const initials = useMemo(() => {
@@ -288,6 +305,49 @@ export default function ProfileScreen() {
           </Text>
         </Card>
       </View>
+
+      <Card>
+        <View style={styles.sectionHeader}>
+          <Award size={17} color={colors.accent} />
+          <Text style={[typography.titleSm, { color: colors.textPrimary, flex: 1 }]}>
+            Milestones
+          </Text>
+          <Text style={[typography.caption, { color: colors.accent }]}>
+            {unlockedBadges.length}/{milestones.length} unlocked
+          </Text>
+        </View>
+        <View style={styles.paletteRow}>
+          {milestones.map((badge) => (
+            <View
+              key={badge.id}
+              style={[
+                styles.paletteChip,
+                {
+                  backgroundColor: badge.unlocked
+                    ? colors.accentSoft
+                    : colors.surfaceSubtle,
+                  borderColor: badge.unlocked
+                    ? colors.accent
+                    : colors.borderSubtle,
+                  opacity: badge.unlocked ? 1 : 0.6,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  typography.micro,
+                  {
+                    color: badge.unlocked ? colors.accent : colors.textMuted,
+                    fontWeight: badge.unlocked ? '700' : '500',
+                  },
+                ]}
+              >
+                {badge.title} ({badge.current}/{badge.target})
+              </Text>
+            </View>
+          ))}
+        </View>
+      </Card>
 
       <Card>
         <View style={styles.sectionHeader}>
