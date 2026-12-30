@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import { Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActivityForm } from '../../src/components';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { typography, useTheme } from '../../src/theme';
+import { safeGoBack } from '../../src/utils/navigation';
 
 export default function EditActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -108,9 +109,9 @@ export default function EditActivityScreen() {
               enabled: true,
             });
           }
-          router.back();
+          safeGoBack('/(tabs)/activities');
         }}
-        onCancel={() => router.back()}
+        onCancel={() => safeGoBack('/(tabs)/activities')}
       />
     </SafeAreaView>
   );

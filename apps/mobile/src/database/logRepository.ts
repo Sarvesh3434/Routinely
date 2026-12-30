@@ -1,9 +1,12 @@
 import {
+  addDays,
+  isActivityScheduledOnDate,
   recordProgressInputSchema,
   type ActivityLog,
   type ActivityLogRevision,
   type RecordProgressInput,
 } from '@routinely/shared';
+import { listActivitiesWithSchedule } from './activityRepository';
 import type { SQLiteExecutor } from './bootstrap';
 import { enqueueSyncOperation } from './outbox';
 
@@ -310,4 +313,144 @@ export async function recordActivityProgress(
   });
 
   return updatedLog;
+}
+
+/**
+ * Runs at 12:00 AM rollover (or when opening the app on a new calendar day):
+ * preserves any partial Day-1 progress already logged (e.g. 8/10) and writes
+ * editable 0-value baseline entries for any scheduled tasks without a log yet
+ * so ended days are finalized and uploaded automatically without waiting for user action.
+ */
+export async function finalizeEndedDaysSnapshot(
+  db: SQLiteExecutor,
+  userId: string,
+  currentTodayStr: string,
+  generateId: () => string
+): Promise<{ finalizedCount: number; didRollover: boolean }> {
+  const meta = await db.getFirstAsync<{ last_rollover_date: string | null }>(
+    'SELECT last_rollover_date FROM sync_metadata WHERE user_id = ? LIMIT 1',
+    userId
+  );
+
+  const lastRolloverDate = meta?.last_rollover_date ?? null;
+  if (!lastRolloverDate) {
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `INSERT INTO sync_metadata (user_id, last_synced_at, last_sync_attempt_at, last_sync_error, last_rollover_date)
+         VALUES (?, NULL, NULL, NULL, ?)
+         ON CONFLICT(user_id) DO UPDATE SET last_rollover_date = excluded.last_rollover_date`,
+        userId,
+        currentTodayStr
+      );
+    });
+    return { finalizedCount: 0, didRollover: false };
+  }
+
+  if (lastRolloverDate >= currentTodayStr) {
+    return { finalizedCount: 0, didRollover: false };
+  }
+
+  const earliestAllowed = addDays(currentTodayStr, -7);
+  let cursor =
+    lastRolloverDate > earliestAllowed ? lastRolloverDate : earliestAllowed;
+  const endedDates: string[] = [];
+  while (cursor < currentTodayStr) {
+    endedDates.push(cursor);
+    cursor = addDays(cursor, 1);
+  }
+
+  if (endedDates.length === 0) {
+    return { finalizedCount: 0, didRollover: false };
+  }
+
+  const items = await listActivitiesWithSchedule(db, userId);
+  const now = new Date().toISOString();
+  let finalizedCount = 0;
+
+  await db.withTransactionAsync(async () => {
+    for (const dateStr of endedDates) {
+      for (const item of items) {
+        if (item.activity.status !== 'active') continue;
+        if (item.activity.createdAt.slice(0, 10) > dateStr) continue;
+        if (!isActivityScheduledOnDate(item.activity, item.schedule, dateStr)) {
+          continue;
+        }
+
+        const existing = await db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM activity_logs
+           WHERE activity_id = ? AND user_id = ? AND log_date = ? AND deleted_at IS NULL
+           LIMIT 1`,
+          item.activity.id,
+          userId,
+          dateStr
+        );
+        if (existing) {
+          continue;
+        }
+
+        const targetSnapshot =
+          item.activity.trackingType === 'checkbox'
+            ? 1
+            : item.activity.targetValue;
+        const unitSnapshot =
+          item.activity.trackingType === 'checkbox'
+            ? 'done'
+            : item.activity.targetUnit;
+
+        const autoLog: ActivityLog = {
+          id: generateId(),
+          userId,
+          activityId: item.activity.id,
+          logDate: dateStr,
+          value: 0,
+          targetValueSnapshot: targetSnapshot,
+          targetUnitSnapshot: unitSnapshot,
+          isCompleted: false,
+          note: 'Auto-recorded at 12:00 AM rollover',
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+          syncStatus: 'pending',
+        };
+
+        await db.runAsync(
+          `INSERT INTO activity_logs (
+            id, user_id, activity_id, log_date, value,
+            target_value_snapshot, target_unit_snapshot, is_completed, note,
+            version, created_at, updated_at, deleted_at, sync_status
+          ) VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, 1, ?, ?, NULL, 'pending')`,
+          autoLog.id,
+          userId,
+          autoLog.activityId,
+          autoLog.logDate,
+          autoLog.targetValueSnapshot,
+          autoLog.targetUnitSnapshot,
+          autoLog.note,
+          now,
+          now
+        );
+
+        await enqueueSyncOperation(db, {
+          userId,
+          entityType: 'activity_logs',
+          entityId: autoLog.id,
+          action: 'create',
+          payload: autoLog,
+          now,
+          generateId,
+        });
+
+        finalizedCount += 1;
+      }
+    }
+
+    await db.runAsync(
+      `UPDATE sync_metadata SET last_rollover_date = ? WHERE user_id = ?`,
+      currentTodayStr,
+      userId
+    );
+  });
+
+  return { finalizedCount, didRollover: true };
 }

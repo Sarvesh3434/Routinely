@@ -1,9 +1,9 @@
 import React from 'react';
-import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActivityForm } from '../../src/components';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { useTheme } from '../../src/theme';
+import { safeGoBack } from '../../src/utils/navigation';
 
 export default function NewActivityScreen() {
   const { colors } = useTheme();
@@ -34,9 +34,9 @@ export default function NewActivityScreen() {
               enabled: true,
             });
           }
-          router.back();
+          safeGoBack('/(tabs)/activities');
         }}
-        onCancel={() => router.back()}
+        onCancel={() => safeGoBack('/(tabs)/activities')}
       />
     </SafeAreaView>
   );

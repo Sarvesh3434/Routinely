@@ -1,9 +1,9 @@
 import React from 'react';
-import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ResolutionForm } from '../../src/components/ResolutionForm';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { useTheme } from '../../src/theme';
+import { safeGoBack } from '../../src/utils/navigation';
 
 export default function NewResolutionScreen() {
   const { colors } = useTheme();
@@ -19,9 +19,9 @@ export default function NewResolutionScreen() {
         submitLabel="Create Resolution"
         onSubmit={async (payload) => {
           await addResolution(payload);
-          router.back();
+          safeGoBack('/resolutions');
         }}
-        onCancel={() => router.back()}
+        onCancel={() => safeGoBack('/resolutions')}
       />
     </SafeAreaView>
   );

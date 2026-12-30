@@ -24,6 +24,7 @@ interface ActivityCardProps {
   activity: Activity;
   category: Category | null;
   progress: PeriodProgress;
+  showPercentage?: boolean;
   showManagementActions?: boolean;
   onQuickToggleOrIncrement: () => void;
   onOpenLogModal: () => void;
@@ -37,6 +38,7 @@ export function ActivityCard({
   activity,
   category,
   progress,
+  showPercentage = false,
   showManagementActions = false,
   onQuickToggleOrIncrement,
   onOpenLogModal,
@@ -220,7 +222,13 @@ export function ActivityCard({
               },
             ]}
           >
-            {progress.percentage}%
+            {showPercentage
+              ? `${progress.percentage}%`
+              : isCheckbox
+                ? progress.isCompleted
+                  ? '1/1'
+                  : '0/1'
+                : `${progress.currentValue}/${progress.targetValue}`}
           </Text>
         </View>
       </View>

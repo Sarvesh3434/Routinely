@@ -14,6 +14,7 @@ import { GoogleOAuthButton } from '../src/components/GoogleOAuthButton';
 import { useAuth } from '../src/hooks/AuthContext';
 import { ApiError } from '../src/services/apiClient';
 import { radius, spacing, typography, useTheme } from '../src/theme';
+import { safeGoBack } from '../src/utils/navigation';
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify';
 
@@ -57,10 +58,10 @@ export default function AuthScreen() {
           );
           return;
         }
-        router.back();
+        safeGoBack();
       } else if (mode === 'login') {
         await signIn({ email: email.trim(), password });
-        router.back();
+        safeGoBack();
       } else if (mode === 'verify') {
         await verifyEmail({ token: token.trim() });
         setMessage('Email verified! You can return to Settings.');
@@ -187,7 +188,7 @@ export default function AuthScreen() {
                   setSubmitting(true);
                   try {
                     await signInWithGoogle(idToken);
-                    router.back();
+                    safeGoBack();
                   } catch (err) {
                     setError(
                       err instanceof ApiError || err instanceof Error
@@ -382,7 +383,7 @@ export default function AuthScreen() {
                 </Text>
               </Pressable>
             ) : null}
-            <Pressable onPress={() => router.back()}>
+            <Pressable onPress={() => safeGoBack()}>
               <Text
                 style={[typography.caption, { color: colors.textSecondary }]}
               >

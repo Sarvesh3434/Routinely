@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Flame, Plus, PlusCircle, Target, User } from 'lucide-react-native';
@@ -38,6 +38,7 @@ export default function HomeScreen() {
   const { colors } = useTheme();
   const { isSyncing, syncNow } = useSync();
   const {
+    todayStr,
     activities,
     categories,
     logs,
@@ -47,25 +48,37 @@ export default function HomeScreen() {
     logProgress,
   } = useActivities();
 
-  const { greeting, formattedToday, todayStr, currentMonday } = useMemo(() => {
+  const { greeting, formattedToday, currentMonday } = useMemo(() => {
+    const todayDate = parseLocalDate(todayStr);
     const now = new Date();
     const dateFormatter = new Intl.DateTimeFormat('en-US', {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
     });
-    const today = toLocalDateString(now);
     return {
       greeting: getGreeting(now.getHours()),
-      formattedToday: dateFormatter.format(now),
-      todayStr: today,
-      currentMonday: getMondayWeekDates(now)[0],
+      formattedToday: dateFormatter.format(todayDate),
+      currentMonday: getMondayWeekDates(todayDate)[0],
     };
-  }, []);
+  }, [todayStr]);
 
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [weekAnchorDate, setWeekAnchorDate] = useState(todayStr);
+  const prevTodayRef = useRef(todayStr);
   const [modalItem, setModalItem] = useState<ActivityWithSchedule | null>(null);
+
+  useEffect(() => {
+    if (prevTodayRef.current !== todayStr) {
+      if (selectedDate === prevTodayRef.current) {
+        setSelectedDate(todayStr);
+      }
+      if (weekAnchorDate === prevTodayRef.current) {
+        setWeekAnchorDate(todayStr);
+      }
+      prevTodayRef.current = todayStr;
+    }
+  }, [selectedDate, todayStr, weekAnchorDate]);
 
   const categoryById = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -239,7 +252,9 @@ export default function HomeScreen() {
               {selectedHeading}
             </Text>
             <Text style={[typography.titleSm, { color: colors.accent }]}>
-              {isViewingFuture ? 'Upcoming' : `${selectedSummary.percentage}%`}
+              {isViewingFuture
+                ? 'Upcoming'
+                : `${selectedSummary.completedCount}/${selectedSummary.scheduledCount} tasks completed`}
             </Text>
           </View>
           <AnimatedProgressBar

@@ -1,13 +1,20 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { ChevronLeft, ChevronRight, History } from 'lucide-react-native';
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  History,
+  Sparkles,
+} from 'lucide-react-native';
 import {
   addDays,
   computeDaySummary,
@@ -15,15 +22,17 @@ import {
   getMonthCalendarCells,
   indexLogsByActivity,
   parseLocalDate,
-  toLocalDateString,
   type ActivityLogRevision,
   type DaySummary,
 } from '@routinely/shared';
 import {
   ActivityCard,
+  AnimatedProgressBar,
   Card,
+  FadeSlideIn,
   MonthlyHeatmap,
   ProgressLogModal,
+  ScalePressable,
   ScreenContainer,
   WeeklyHeatmap,
 } from '../../src/components';
@@ -31,12 +40,16 @@ import type { ActivityWithSchedule } from '../../src/database';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
 
-type CalendarViewMode = 'daily' | 'weekly' | 'monthly';
+type CalendarViewMode = 'monthly' | 'weekly' | 'daily';
 type CalendarRecordFilter = 'all' | 'completed' | 'pending' | 'historical';
 
 export default function CalendarScreen() {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 860;
+
   const {
+    todayStr,
     activities,
     categories,
     logs,
@@ -46,23 +59,38 @@ export default function CalendarScreen() {
     fetchLogRevisions,
   } = useActivities();
 
-  const today = useMemo(() => new Date(), []);
-  const todayStr = useMemo(() => toLocalDateString(today), [today]);
-  const currentMonday = useMemo(() => getMondayWeekDates(today)[0], [today]);
+  const currentMonday = useMemo(
+    () => getMondayWeekDates(parseLocalDate(todayStr))[0],
+    [todayStr]
+  );
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>('monthly');
   const [recordFilter, setRecordFilter] = useState<CalendarRecordFilter>('all');
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [weekAnchorDate, setWeekAnchorDate] = useState(todayStr);
-  const [monthCursor, setMonthCursor] = useState({
-    year: today.getFullYear(),
-    monthIndex: today.getMonth(),
+  const [monthCursor, setMonthCursor] = useState(() => {
+    const d = parseLocalDate(todayStr);
+    return { year: d.getFullYear(), monthIndex: d.getMonth() };
   });
+  const prevTodayRef = useRef(todayStr);
+
   const [modalItem, setModalItem] = useState<ActivityWithSchedule | null>(null);
   const [revisionTitle, setRevisionTitle] = useState<string>('');
   const [revisions, setRevisions] = useState<ActivityLogRevision[] | null>(
     null
   );
+
+  useEffect(() => {
+    if (prevTodayRef.current !== todayStr) {
+      if (selectedDate === prevTodayRef.current) {
+        setSelectedDate(todayStr);
+      }
+      if (weekAnchorDate === prevTodayRef.current) {
+        setWeekAnchorDate(todayStr);
+      }
+      prevTodayRef.current = todayStr;
+    }
+  }, [selectedDate, todayStr, weekAnchorDate]);
 
   const categoryById = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -79,6 +107,11 @@ export default function CalendarScreen() {
         todayStr,
       }),
     [activities, logsByActivity, todayStr]
+  );
+
+  const selectedSummary = useMemo(
+    () => getDaySummary(selectedDate),
+    [getDaySummary, selectedDate]
   );
 
   const monthCells = useMemo(
@@ -106,32 +139,49 @@ export default function CalendarScreen() {
   const canGoNextWeek = selectedMonday < currentMonday;
   const isViewingFuture = selectedDate > todayStr;
 
-  const dayItems = useMemo(() => {
-    const includeInactive = recordFilter === 'historical';
+  const { dayItems, counts } = useMemo(() => {
     const scheduled = getScheduledForDate(selectedDate, {
-      includePausedOrArchived: includeInactive,
+      includePausedOrArchived: false,
     });
-
-    // In Historical mode, also include any activity that has a logged entry on selectedDate.
-    const scheduledIds = new Set(scheduled.map((s) => s.activity.id));
-    const loggedExtra = includeInactive
-      ? activities.filter(
-          (item) =>
-            !scheduledIds.has(item.activity.id) &&
-            (logsByActivity.get(item.activity.id) ?? []).some(
-              (l) => l.logDate === selectedDate
-            )
+    const scheduledWithArchived = getScheduledForDate(selectedDate, {
+      includePausedOrArchived: true,
+    });
+    const scheduledIds = new Set(scheduledWithArchived.map((s) => s.activity.id));
+    const loggedExtra = activities.filter(
+      (item) =>
+        !scheduledIds.has(item.activity.id) &&
+        (logsByActivity.get(item.activity.id) ?? []).some(
+          (l) => l.logDate === selectedDate
         )
-      : [];
+    );
 
-    const combined = [...scheduled, ...loggedExtra];
+    const historicalCombined = [...scheduledWithArchived, ...loggedExtra];
 
-    return combined.filter((item) => {
+    let completedCount = 0;
+    let pendingCount = 0;
+    for (const item of scheduled) {
+      const p = getProgressForActivity(item, selectedDate);
+      if (p.isCompleted) completedCount += 1;
+      else pendingCount += 1;
+    }
+
+    const base = recordFilter === 'historical' ? historicalCombined : scheduled;
+    const filtered = base.filter((item) => {
       const progress = getProgressForActivity(item, selectedDate);
       if (recordFilter === 'completed') return progress.isCompleted;
       if (recordFilter === 'pending') return !progress.isCompleted;
       return true;
     });
+
+    return {
+      dayItems: filtered,
+      counts: {
+        all: scheduled.length,
+        completed: completedCount,
+        pending: pendingCount,
+        historical: historicalCombined.length,
+      },
+    };
   }, [
     activities,
     getProgressForActivity,
@@ -149,6 +199,21 @@ export default function CalendarScreen() {
       year: 'numeric',
     }).format(parseLocalDate(selectedDate));
   }, [selectedDate]);
+
+  const shortSelectedTitle = useMemo(() => {
+    return new Intl.DateTimeFormat('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    }).format(parseLocalDate(selectedDate));
+  }, [selectedDate]);
+
+  const relativeChip = useMemo(() => {
+    if (selectedDate === todayStr) return 'Today';
+    if (selectedDate === addDays(todayStr, -1)) return 'Yesterday';
+    if (selectedDate > todayStr) return 'Upcoming';
+    return 'Past Record';
+  }, [selectedDate, todayStr]);
 
   const selectDateAndSyncCursors = (dateStr: string) => {
     setSelectedDate(dateStr);
@@ -190,16 +255,101 @@ export default function CalendarScreen() {
     ? getProgressForActivity(modalItem, selectedDate)
     : null;
 
-  return (
-    <ScreenContainer>
-      <View style={styles.header}>
-        <Text style={[typography.titleLg, { color: colors.textPrimary }]}>
-          Calendar
-        </Text>
-        <Text style={[typography.body, { color: colors.textSecondary }]}>
-          Browse daily, weekly, and monthly records with full revision history.
-        </Text>
-      </View>
+  const calendarColumn = (
+    <View style={isWide ? styles.leftCol : styles.stackCol}>
+      <FadeSlideIn delayMs={20}>
+        <Card>
+          <View style={styles.heroTopRow}>
+            <View style={styles.heroTitleCol}>
+              <View style={styles.heroBadgeRow}>
+                <View
+                  style={[
+                    styles.statusChip,
+                    { backgroundColor: colors.accentSoft },
+                  ]}
+                >
+                  <CalendarIcon size={12} color={colors.accent} />
+                  <Text style={[typography.micro, { color: colors.accent }]}>
+                    {relativeChip}
+                  </Text>
+                </View>
+                {selectedDate !== todayStr ? (
+                  <ScalePressable
+                    scaleTo={0.94}
+                    onPress={() => selectDateAndSyncCursors(todayStr)}
+                    style={[
+                      styles.todayJumpBtn,
+                      {
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[typography.micro, { color: colors.textPrimary }]}
+                    >
+                      Back to Today
+                    </Text>
+                  </ScalePressable>
+                ) : null}
+              </View>
+              <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+                {shortSelectedTitle}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                {isViewingFuture
+                  ? `${selectedSummary.scheduledCount} tasks scheduled ahead`
+                  : `${selectedSummary.completedCount}/${selectedSummary.scheduledCount} tasks completed`}
+              </Text>
+            </View>
+
+            <View style={styles.heroNavRow}>
+              <ScalePressable
+                scaleTo={0.9}
+                onPress={() =>
+                  selectDateAndSyncCursors(addDays(selectedDate, -1))
+                }
+                accessibilityLabel="Previous day"
+                style={[
+                  styles.navBtn,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              >
+                <ChevronLeft size={18} color={colors.textPrimary} />
+              </ScalePressable>
+              <ScalePressable
+                scaleTo={0.9}
+                onPress={() =>
+                  selectDateAndSyncCursors(addDays(selectedDate, 1))
+                }
+                accessibilityLabel="Next day"
+                style={[
+                  styles.navBtn,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              >
+                <ChevronRight size={18} color={colors.textPrimary} />
+              </ScalePressable>
+            </View>
+          </View>
+
+          <AnimatedProgressBar
+            percentage={isViewingFuture ? 0 : selectedSummary.percentage}
+            color={
+              selectedSummary.percentage >= 100 ? colors.success : colors.accent
+            }
+            trackColor={colors.surfaceSubtle}
+            height={7}
+            style={{ marginTop: spacing.md }}
+          />
+        </Card>
+      </FadeSlideIn>
 
       <View
         style={[
@@ -210,87 +360,70 @@ export default function CalendarScreen() {
           },
         ]}
       >
-        {(['daily', 'weekly', 'monthly'] as const).map((mode) => {
+        {(['monthly', 'weekly', 'daily'] as const).map((mode) => {
           const selected = viewMode === mode;
           return (
-            <Pressable
+            <ScalePressable
               key={mode}
+              scaleTo={0.96}
               onPress={() => setViewMode(mode)}
-              style={[
-                styles.segmentBtn,
-                selected && {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.borderSubtle,
-                },
-              ]}
+              style={styles.segmentWrap}
             >
-              <Text
+              <View
                 style={[
-                  typography.caption,
-                  {
-                    color: selected ? colors.textPrimary : colors.textSecondary,
-                    fontWeight: selected ? '700' : '500',
+                  styles.segmentBtn,
+                  selected && {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.borderSubtle,
                   },
                 ]}
               >
-                {mode.charAt(0).toUpperCase() + mode.slice(1)}
-              </Text>
-            </Pressable>
+                <Text
+                  style={[
+                    typography.caption,
+                    {
+                      color: selected
+                        ? colors.textPrimary
+                        : colors.textSecondary,
+                      fontWeight: selected ? '700' : '500',
+                    },
+                  ]}
+                >
+                  {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                </Text>
+              </View>
+            </ScalePressable>
           );
         })}
       </View>
 
-      {viewMode === 'daily' ? (
-        <Card>
-          <View style={styles.dailyNavRow}>
-            <Pressable
-              onPress={() =>
-                selectDateAndSyncCursors(addDays(selectedDate, -1))
-              }
-              style={[
-                styles.navBtn,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderColor: colors.borderSubtle,
-                },
-              ]}
-            >
-              <ChevronLeft size={18} color={colors.textPrimary} />
-            </Pressable>
-
-            <View style={{ alignItems: 'center', flex: 1 }}>
-              <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-                {formattedSelectedDate}
-              </Text>
-              {selectedDate !== todayStr ? (
-                <Pressable
-                  onPress={() => selectDateAndSyncCursors(todayStr)}
-                  style={{ marginTop: 4 }}
-                >
-                  <Text style={[typography.micro, { color: colors.accent }]}>
-                    Jump to Today
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-
-            <Pressable
-              onPress={() => selectDateAndSyncCursors(addDays(selectedDate, 1))}
-              style={[
-                styles.navBtn,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderColor: colors.borderSubtle,
-                },
-              ]}
-            >
-              <ChevronRight size={18} color={colors.textPrimary} />
-            </Pressable>
-          </View>
-        </Card>
+      {viewMode === 'monthly' ? (
+        <MonthlyHeatmap
+          year={monthCursor.year}
+          monthIndex={monthCursor.monthIndex}
+          cells={monthCells}
+          todayStr={todayStr}
+          selectedDate={selectedDate}
+          compact={isWide}
+          onSelectDate={selectDateAndSyncCursors}
+          onPreviousMonth={() =>
+            setMonthCursor((prev) =>
+              prev.monthIndex === 0
+                ? { year: prev.year - 1, monthIndex: 11 }
+                : { year: prev.year, monthIndex: prev.monthIndex - 1 }
+            )
+          }
+          onNextMonth={() =>
+            setMonthCursor((prev) =>
+              prev.monthIndex === 11
+                ? { year: prev.year + 1, monthIndex: 0 }
+                : { year: prev.year, monthIndex: prev.monthIndex + 1 }
+            )
+          }
+        />
       ) : null}
 
-      {viewMode === 'weekly' ? (
+      {viewMode === 'weekly' || viewMode === 'daily' ? (
         <WeeklyHeatmap
           todayStr={todayStr}
           selectedDate={selectedDate}
@@ -313,32 +446,11 @@ export default function CalendarScreen() {
           canGoNextWeek={canGoNextWeek}
         />
       ) : null}
+    </View>
+  );
 
-      {viewMode === 'monthly' ? (
-        <MonthlyHeatmap
-          year={monthCursor.year}
-          monthIndex={monthCursor.monthIndex}
-          cells={monthCells}
-          todayStr={todayStr}
-          selectedDate={selectedDate}
-          onSelectDate={selectDateAndSyncCursors}
-          onPreviousMonth={() =>
-            setMonthCursor((prev) =>
-              prev.monthIndex === 0
-                ? { year: prev.year - 1, monthIndex: 11 }
-                : { year: prev.year, monthIndex: prev.monthIndex - 1 }
-            )
-          }
-          onNextMonth={() =>
-            setMonthCursor((prev) =>
-              prev.monthIndex === 11
-                ? { year: prev.year + 1, monthIndex: 0 }
-                : { year: prev.year, monthIndex: prev.monthIndex + 1 }
-            )
-          }
-        />
-      ) : null}
-
+  const tasksColumn = (
+    <View style={isWide ? styles.rightCol : styles.stackCol}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -346,16 +458,17 @@ export default function CalendarScreen() {
       >
         {(
           [
-            { key: 'all', label: 'All' },
-            { key: 'completed', label: 'Completed' },
-            { key: 'pending', label: 'Pending' },
-            { key: 'historical', label: 'Historical' },
+            { key: 'all', label: `All (${counts.all})` },
+            { key: 'completed', label: `Completed (${counts.completed})` },
+            { key: 'pending', label: `Pending (${counts.pending})` },
+            { key: 'historical', label: `Historical (${counts.historical})` },
           ] as const
         ).map((tab) => {
           const selected = recordFilter === tab.key;
           return (
-            <Pressable
+            <ScalePressable
               key={tab.key}
+              scaleTo={0.94}
               onPress={() => setRecordFilter(tab.key)}
               style={[
                 styles.filterChip,
@@ -370,79 +483,118 @@ export default function CalendarScreen() {
               <Text
                 style={[
                   typography.caption,
-                  { color: selected ? colors.accent : colors.textPrimary },
+                  {
+                    color: selected ? colors.accent : colors.textPrimary,
+                    fontWeight: selected ? '700' : '500',
+                  },
                 ]}
               >
                 {tab.label}
               </Text>
-            </Pressable>
+            </ScalePressable>
           );
         })}
       </ScrollView>
 
-      <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-        {formattedSelectedDate}
-      </Text>
-
-      {dayItems.length === 0 ? (
-        <Card>
-          <Text style={[typography.body, { color: colors.textSecondary }]}>
-            No {recordFilter === 'all' ? 'scheduled' : recordFilter} activities
-            for this date.
+      <View style={styles.sectionTitleRow}>
+        <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+          {formattedSelectedDate}
+        </Text>
+        <View style={styles.editableHint}>
+          <Sparkles size={13} color={colors.accent} />
+          <Text style={[typography.micro, { color: colors.textSecondary }]}>
+            {isViewingFuture ? 'Future date' : 'Editable with audit trail'}
           </Text>
-        </Card>
-      ) : (
-        <View style={styles.listGap}>
-          {dayItems.map((item) => {
-            const progress = getProgressForActivity(item, selectedDate);
-            return (
-              <View key={item.activity.id} style={styles.itemWrapper}>
-                <ActivityCard
-                  activity={item.activity}
-                  category={
-                    item.activity.categoryId
-                      ? (categoryById.get(item.activity.categoryId) ?? null)
-                      : null
-                  }
-                  progress={progress}
-                  onQuickToggleOrIncrement={() =>
-                    void handleQuickToggleOrIncrement(item)
-                  }
-                  onOpenLogModal={() => {
-                    if (!isViewingFuture) setModalItem(item);
-                  }}
-                />
-                {progress.todayLog ? (
-                  <Pressable
-                    onPress={() =>
-                      void openRevisionHistory(
-                        item.activity.title,
-                        progress.todayLog!.id
-                      )
+        </View>
+      </View>
+
+      <FadeSlideIn key={`${selectedDate}-${recordFilter}`} offsetY={8}>
+        {dayItems.length === 0 ? (
+          <Card>
+            <Text style={[typography.body, { color: colors.textSecondary }]}>
+              No {recordFilter === 'all' ? 'scheduled' : recordFilter}{' '}
+              activities for this date.
+            </Text>
+          </Card>
+        ) : (
+          <View style={styles.listGap}>
+            {dayItems.map((item) => {
+              const progress = getProgressForActivity(item, selectedDate);
+              return (
+                <View key={item.activity.id} style={styles.itemWrapper}>
+                  <ActivityCard
+                    activity={item.activity}
+                    category={
+                      item.activity.categoryId
+                        ? (categoryById.get(item.activity.categoryId) ?? null)
+                        : null
                     }
-                    style={[
-                      styles.auditButton,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.borderSubtle,
-                      },
-                    ]}
-                  >
-                    <History size={14} color={colors.textSecondary} />
-                    <Text
+                    progress={progress}
+                    onQuickToggleOrIncrement={() =>
+                      void handleQuickToggleOrIncrement(item)
+                    }
+                    onOpenLogModal={() => {
+                      if (!isViewingFuture) setModalItem(item);
+                    }}
+                  />
+                  {progress.todayLog ? (
+                    <ScalePressable
+                      scaleTo={0.95}
+                      onPress={() =>
+                        void openRevisionHistory(
+                          item.activity.title,
+                          progress.todayLog!.id
+                        )
+                      }
                       style={[
-                        typography.micro,
-                        { color: colors.textSecondary },
+                        styles.auditButton,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.borderSubtle,
+                        },
                       ]}
                     >
-                      View Edit Audit Trail
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            );
-          })}
+                      <History size={14} color={colors.textSecondary} />
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        View Edit Audit Trail
+                      </Text>
+                    </ScalePressable>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </FadeSlideIn>
+    </View>
+  );
+
+  return (
+    <ScreenContainer maxWidth={isWide ? 1120 : 820}>
+      <View style={styles.header}>
+        <Text style={[typography.titleLg, { color: colors.textPrimary }]}>
+          Calendar
+        </Text>
+        <Text style={[typography.body, { color: colors.textSecondary }]}>
+          Select any date to inspect or edit progress with full revision history.
+        </Text>
+      </View>
+
+      {isWide ? (
+        <View style={styles.splitLayout}>
+          {calendarColumn}
+          {tasksColumn}
         </View>
+      ) : (
+        <>
+          {calendarColumn}
+          {tasksColumn}
+        </>
       )}
 
       <ProgressLogModal
@@ -532,7 +684,8 @@ export default function CalendarScreen() {
               </ScrollView>
             )}
 
-            <Pressable
+            <ScalePressable
+              scaleTo={0.96}
               onPress={() => setRevisions(null)}
               style={[styles.closeBtn, { backgroundColor: colors.accent }]}
             >
@@ -541,7 +694,7 @@ export default function CalendarScreen() {
               >
                 Close
               </Text>
-            </Pressable>
+            </ScalePressable>
           </View>
         </View>
       </Modal>
@@ -553,6 +706,57 @@ const styles = StyleSheet.create({
   header: {
     gap: spacing.xs,
   },
+  splitLayout: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xl,
+  },
+  leftCol: {
+    flex: 0.92,
+    maxWidth: 440,
+    gap: spacing.md,
+  },
+  rightCol: {
+    flex: 1.15,
+    gap: spacing.md,
+  },
+  stackCol: {
+    gap: spacing.md,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  heroTitleCol: {
+    flex: 1,
+    gap: 4,
+  },
+  heroBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    marginBottom: 2,
+  },
+  statusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 3,
+    borderRadius: radius.full,
+  },
+  todayJumpBtn: {
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 3,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  heroNavRow: {
+    flexDirection: 'row',
+    gap: spacing.xs + 2,
+  },
   segmentedControl: {
     flexDirection: 'row',
     borderRadius: radius.md,
@@ -560,19 +764,15 @@ const styles = StyleSheet.create({
     padding: 3,
     gap: 4,
   },
-  segmentBtn: {
+  segmentWrap: {
     flex: 1,
+  },
+  segmentBtn: {
     paddingVertical: spacing.sm,
     borderRadius: radius.sm + 2,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'transparent',
-  },
-  dailyNavRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
   },
   navBtn: {
     width: 34,
@@ -591,6 +791,18 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 3,
     borderRadius: radius.full,
     borderWidth: 1,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  editableHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   listGap: {
     gap: spacing.md,
@@ -619,6 +831,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: spacing.xl,
     maxHeight: '75%',
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
   },
   revisionScroll: {
     marginTop: spacing.md,

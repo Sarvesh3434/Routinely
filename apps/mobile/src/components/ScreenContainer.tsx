@@ -12,6 +12,7 @@ import { spacing, useTheme } from '../theme';
 interface ScreenContainerProps {
   children: React.ReactNode;
   scrollable?: boolean;
+  maxWidth?: number;
   contentStyle?: ViewStyle;
   scrollProps?: Omit<ScrollViewProps, 'style' | 'contentContainerStyle'>;
 }
@@ -19,6 +20,7 @@ interface ScreenContainerProps {
 export function ScreenContainer({
   children,
   scrollable = true,
+  maxWidth = 820,
   contentStyle,
   scrollProps,
 }: ScreenContainerProps) {
@@ -30,7 +32,9 @@ export function ScreenContainer({
         edges={['top', 'left', 'right']}
         style={[styles.safeArea, { backgroundColor: colors.background }]}
       >
-        <View style={[styles.content, contentStyle]}>{children}</View>
+        <View style={[styles.content, { maxWidth }, contentStyle]}>
+          {children}
+        </View>
       </SafeAreaView>
     );
   }
@@ -42,7 +46,11 @@ export function ScreenContainer({
     >
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, contentStyle]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { maxWidth },
+          contentStyle,
+        ]}
         {...scrollProps}
       >
         {children}

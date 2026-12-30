@@ -31,6 +31,7 @@ export {
   setActiveUserId,
 } from './client';
 export {
+  finalizeEndedDaysSnapshot,
   listLogRevisions,
   listLogsInRange,
   recordActivityProgress,

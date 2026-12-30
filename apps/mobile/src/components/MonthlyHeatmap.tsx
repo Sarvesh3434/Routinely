@@ -17,11 +17,13 @@ function MonthlyDayCell({
   cell,
   isToday,
   isSelected,
+  compact,
   onSelectDate,
 }: {
   cell: MonthCalendarCell;
   isToday: boolean;
   isSelected: boolean;
+  compact?: boolean;
   onSelectDate: (dateStr: string) => void;
 }) {
   const { colors } = useTheme();
@@ -30,7 +32,11 @@ function MonthlyDayCell({
   }));
 
   if (!cell.date || !cell.summary || cell.dayNumber === null) {
-    return <View style={styles.cellWrapper} />;
+    return (
+      <View
+        style={[styles.cellWrapper, compact && styles.compactCellWrapper]}
+      />
+    );
   }
 
   const bgColor = getHeatmapCellColor(colors, cell.summary.cellState);
@@ -41,7 +47,7 @@ function MonthlyDayCell({
   return (
     <Pressable
       onPress={() => onSelectDate(cell.date!)}
-      style={styles.cellWrapper}
+      style={[styles.cellWrapper, compact && styles.compactCellWrapper]}
     >
       <Animated.View
         style={[
@@ -85,6 +91,7 @@ interface MonthlyHeatmapProps {
   cells: MonthCalendarCell[];
   todayStr: string;
   selectedDate: string;
+  compact?: boolean;
   onSelectDate: (dateStr: string) => void;
   onPreviousMonth: () => void;
   onNextMonth: () => void;
@@ -96,11 +103,20 @@ export function MonthlyHeatmap({
   cells,
   todayStr,
   selectedDate,
+  compact = false,
   onSelectDate,
   onPreviousMonth,
   onNextMonth,
 }: MonthlyHeatmapProps) {
   const { colors } = useTheme();
+
+  const activeDaysCount = useMemo(
+    () =>
+      cells.filter(
+        (c) => c.summary && c.summary.completedCount > 0
+      ).length,
+    [cells]
+  );
 
   const monthTitle = useMemo(() => {
     const fmt = new Intl.DateTimeFormat('en-US', {
@@ -121,9 +137,14 @@ export function MonthlyHeatmap({
   return (
     <Card>
       <View style={styles.headerRow}>
-        <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-          {monthTitle}
-        </Text>
+        <View>
+          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
+            {monthTitle}
+          </Text>
+          <Text style={[typography.micro, { color: colors.textMuted }]}>
+            {activeDaysCount} active {activeDaysCount === 1 ? 'day' : 'days'}
+          </Text>
+        </View>
         <View style={styles.navRow}>
           <ScalePressable
             onPress={onPreviousMonth}
@@ -176,6 +197,7 @@ export function MonthlyHeatmap({
                   cell={cell}
                   isToday={cell.date === todayStr}
                   isSelected={cell.date === selectedDate}
+                  compact={compact}
                   onSelectDate={onSelectDate}
                 />
               ))}
@@ -225,6 +247,10 @@ const styles = StyleSheet.create({
   cellWrapper: {
     flex: 1,
     aspectRatio: 1,
+    maxHeight: 54,
+  },
+  compactCellWrapper: {
+    maxHeight: 42,
   },
   dayCellFill: {
     flex: 1,

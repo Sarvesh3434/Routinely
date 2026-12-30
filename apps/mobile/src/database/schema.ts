@@ -255,4 +255,11 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE user_settings ADD COLUMN accent_theme TEXT NOT NULL DEFAULT 'ocean';`,
     ],
   },
+  {
+    version: 3,
+    name: 'add_rollover_tracking',
+    statements: [
+      `ALTER TABLE sync_metadata ADD COLUMN last_rollover_date TEXT;`,
+    ],
+  },
 ];

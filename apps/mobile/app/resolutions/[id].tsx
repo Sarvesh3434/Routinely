@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import { Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ResolutionForm } from '../../src/components/ResolutionForm';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { typography, useTheme } from '../../src/theme';
+import { safeGoBack } from '../../src/utils/navigation';
 
 export default function EditResolutionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,9 +56,9 @@ export default function EditResolutionScreen() {
         }}
         onSubmit={async (payload) => {
           await editResolution(target.resolution.id, payload);
-          router.back();
+          safeGoBack('/resolutions');
         }}
-        onCancel={() => router.back()}
+        onCancel={() => safeGoBack('/resolutions')}
       />
     </SafeAreaView>
   );

@@ -45,7 +45,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     refresh: refreshBootstrap,
   } = useAppBootstrap();
   const { accessToken, refreshSessionIfNeeded } = useAuth();
-  const { refreshAll: refreshActivities } = useActivities();
+  const { refreshAll: refreshActivities, rolloverCount } = useActivities();
 
   const [isOnline, setIsOnline] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -54,8 +54,10 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [conflicts, setConflicts] = useState<SyncConflictItem[]>([]);
 
   const syncInFlightRef = useRef(false);
-  const retryDelayMsRef = useRef(2000);
+  const retryDelayMsRef = useRef(4000);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSyncErrorRef = useRef<string | null>(null);
+  const lastRolloverRef = useRef(0);
 
   const loadLocalSyncState = useCallback(async () => {
     if (!ready || !userId) return;
@@ -65,7 +67,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       listSyncConflicts(db, userId),
     ]);
     setLastSyncedAt(meta?.lastSyncedAt ?? null);
-    setLastSyncError(meta?.lastSyncError ?? null);
+    const err = meta?.lastSyncError ?? null;
+    lastSyncErrorRef.current = err;
+    setLastSyncError(err);
     setConflicts(conflictItems);
   }, [ready, userId]);
 
@@ -86,6 +90,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
     syncInFlightRef.current = true;
     setIsSyncing(true);
     try {
@@ -96,7 +105,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         accessToken,
         refreshAccessToken: refreshSessionIfNeeded,
       });
-      retryDelayMsRef.current = 2000;
+      retryDelayMsRef.current = 4000;
+      lastSyncErrorRef.current = null;
       setLastSyncedAt(result.serverTimestamp);
       setLastSyncError(null);
       await Promise.all([
@@ -106,14 +116,18 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       ]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sync failed';
+      lastSyncErrorRef.current = msg;
       setLastSyncError(msg);
       await loadLocalSyncState();
 
-      // Exponential backoff retry up to 60 seconds while online.
-      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-      const delay = retryDelayMsRef.current;
-      retryDelayMsRef.current = Math.min(60000, delay * 2);
+      // Exponential backoff retry (respecting 429 rate limits cleanly).
+      const isRateLimited = msg.toLowerCase().includes('too many');
+      const delay = isRateLimited
+        ? Math.max(30000, retryDelayMsRef.current)
+        : retryDelayMsRef.current;
+      retryDelayMsRef.current = Math.min(120000, delay * 2);
       retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
         void syncNow();
       }, delay);
     } finally {
@@ -153,19 +167,38 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.remove();
   }, [syncNow]);
 
-  // Debounced auto-sync when online + authenticated + local outbox changes.
+  // Debounced auto-sync when online + authenticated + local outbox changes,
+  // plus immediate upload at 12:00 AM midnight rollover.
   useEffect(() => {
     if (!isOnline || !accessToken || !profile || profile.isLocalOnly) {
       return;
     }
-    if (pendingSyncCount === 0 && lastSyncedAt !== null) {
+    const isRolloverTrigger = rolloverCount > lastRolloverRef.current;
+    if (isRolloverTrigger) {
+      lastRolloverRef.current = rolloverCount;
+    } else if (
+      lastSyncErrorRef.current ||
+      (pendingSyncCount === 0 && lastSyncedAt !== null)
+    ) {
       return;
     }
-    const timer = setTimeout(() => {
-      void syncNow();
-    }, 800);
+
+    const timer = setTimeout(
+      () => {
+        void syncNow();
+      },
+      isRolloverTrigger ? 150 : 900
+    );
     return () => clearTimeout(timer);
-  }, [accessToken, isOnline, lastSyncedAt, pendingSyncCount, profile, syncNow]);
+  }, [
+    accessToken,
+    isOnline,
+    lastSyncedAt,
+    pendingSyncCount,
+    profile,
+    rolloverCount,
+    syncNow,
+  ]);
 
   const keepLocalConflict = useCallback(
     async (conflict: SyncConflictItem) => {

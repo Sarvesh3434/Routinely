@@ -32,6 +32,7 @@ import {
   createCategory,
   createNotificationRule,
   createResolution,
+  finalizeEndedDaysSnapshot,
   getDatabaseContext,
   listActivitiesWithSchedule,
   listCategories,
@@ -59,9 +60,12 @@ import {
 } from '../services/notificationService';
 import { generateUuid } from '../utils/id';
 import { useAppBootstrap } from './AppBootstrapContext';
+import { useTodayDate } from './useTodayDate';
 
 interface ActivitiesContextValue {
   loading: boolean;
+  todayStr: string;
+  rolloverCount: number;
   categories: Category[];
   activities: ActivityWithSchedule[];
   logs: ActivityLog[];
@@ -121,6 +125,8 @@ export function ActivitiesProvider({
   children: React.ReactNode;
 }) {
   const { ready, userId, refresh: refreshBootstrap } = useAppBootstrap();
+  const todayStr = useTodayDate();
+  const [rolloverCount, setRolloverCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
   const [activities, setActivities] = useState<ActivityWithSchedule[]>([]);
@@ -159,6 +165,28 @@ export function ActivitiesProvider({
   useEffect(() => {
     void refreshAll();
   }, [refreshAll]);
+
+  // At 12:00 AM (or when opening the app on a new calendar day), finalize ended-day
+  // progress logs and trigger cloud upload via rolloverCount.
+  useEffect(() => {
+    if (!ready || !userId || loading) return;
+    let active = true;
+    (async () => {
+      const { db } = await getDatabaseContext();
+      const result = await finalizeEndedDaysSnapshot(
+        db,
+        userId,
+        todayStr,
+        generateUuid
+      );
+      if (!active || !result.didRollover) return;
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      setRolloverCount((c) => c + 1);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [loading, ready, refreshAll, refreshBootstrap, todayStr, userId]);
 
   const addCategory = useCallback(
     async (input: CreateCategoryInput) => {
@@ -424,6 +452,8 @@ export function ActivitiesProvider({
   const value = useMemo<ActivitiesContextValue>(
     () => ({
       loading,
+      todayStr,
+      rolloverCount,
       categories,
       activities,
       logs,
@@ -449,6 +479,8 @@ export function ActivitiesProvider({
     }),
     [
       loading,
+      todayStr,
+      rolloverCount,
       categories,
       activities,
       logs,

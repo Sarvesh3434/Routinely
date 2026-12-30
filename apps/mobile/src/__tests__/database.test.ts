@@ -22,6 +22,7 @@ import {
 } from '../database/bootstrap';
 import { createCategory, listCategories } from '../database/categoryRepository';
 import {
+  finalizeEndedDaysSnapshot,
   listLogRevisions,
   listLogsInRange,
   recordActivityProgress,
@@ -706,6 +707,114 @@ test('notification rules CRUD, toggling, local IDs, and soft deletion', async ()
     );
     assert.ok(removed);
     assert.equal((await listNotificationRules(executor, userId)).length, 0);
+  } finally {
+    close();
+  }
+});
+
+test('12 AM rollover preserves Day 1 partial progress, snapshots untouched tasks, and stays editable', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    const taskPartial = await createActivity(
+      executor,
+      userId,
+      {
+        title: 'Solve Coding Problems',
+        frequency: 'daily',
+        trackingType: 'quantity',
+        targetValue: 10,
+        targetUnit: 'problems',
+        startDate: '2026-01-01',
+      },
+      nextId
+    );
+
+    const taskUntouched = await createActivity(
+      executor,
+      userId,
+      {
+        title: 'Read Book',
+        frequency: 'daily',
+        trackingType: 'checkbox',
+        targetValue: 1,
+        targetUnit: 'done',
+        startDate: '2026-01-01',
+      },
+      nextId
+    );
+
+    // Ensure created_at is on or before Day 1 so rollover applies cleanly
+    await executor.runAsync(
+      'UPDATE activities SET created_at = ? WHERE user_id = ?',
+      '2026-12-30T08:00:00.000Z',
+      userId
+    );
+
+    // Day 1: initialize rollover baseline and log partial 8/10 progress
+    const initial = await finalizeEndedDaysSnapshot(
+      executor,
+      userId,
+      '2026-12-30',
+      nextId
+    );
+    assert.equal(initial.didRollover, false);
+
+    await recordActivityProgress(
+      executor,
+      userId,
+      { activityId: taskPartial.activity.id, logDate: '2026-12-30', value: 8 },
+      nextId
+    );
+
+    // Day 2 at 12:00 AM: rollover finalizes Day 1
+    const rollover = await finalizeEndedDaysSnapshot(
+      executor,
+      userId,
+      '2026-12-31',
+      nextId
+    );
+    assert.equal(rollover.didRollover, true);
+    assert.equal(rollover.finalizedCount, 1); // taskUntouched gets 0 snapshot; taskPartial keeps 8
+
+    const logs = await listLogsInRange(
+      executor,
+      userId,
+      '2026-12-30',
+      '2026-12-30'
+    );
+    const partialLog = logs.find(
+      (l) => l.activityId === taskPartial.activity.id
+    );
+    const untouchedLog = logs.find(
+      (l) => l.activityId === taskUntouched.activity.id
+    );
+    assert.equal(partialLog?.value, 8);
+    assert.equal(untouchedLog?.value, 0);
+    assert.equal(untouchedLog?.isCompleted, false);
+
+    // Both records remain editable afterward with audit revision history
+    const edited = await recordActivityProgress(
+      executor,
+      userId,
+      {
+        activityId: taskPartial.activity.id,
+        logDate: '2026-12-30',
+        value: 10,
+        reason: 'Updated next day',
+      },
+      nextId
+    );
+    assert.equal(edited.value, 10);
+    assert.equal(edited.isCompleted, true);
+    const revisions = await listLogRevisions(executor, userId, edited.id);
+    assert.equal(revisions.length, 1);
+    assert.equal(revisions[0].previousValue, 8);
+    assert.equal(revisions[0].newValue, 10);
   } finally {
     close();
   }

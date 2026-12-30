@@ -12,11 +12,36 @@ let databasePromise: Promise<{
 
 let currentActiveUserId: string | null = null;
 
+/**
+ * Serializes `withTransactionAsync` calls on the shared database handle so
+ * concurrent React effects / sync runs cannot overlap transactions in expo-sqlite (especially on Web WASM).
+ */
+function serializeTransactions(
+  rawDb: SQLite.SQLiteDatabase
+): SQLite.SQLiteDatabase {
+  let tail: Promise<void> = Promise.resolve();
+
+  return new Proxy(rawDb, {
+    get(target, prop) {
+      if (prop === 'withTransactionAsync') {
+        return (task: () => Promise<void>) => {
+          const next = tail.then(() => target.withTransactionAsync(task));
+          tail = next.catch(() => {});
+          return next;
+        };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
 async function initializeDatabase(): Promise<{
   db: SQLite.SQLiteDatabase;
   activeUserId: string;
 }> {
-  const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
+  const rawDb = await SQLite.openDatabaseAsync(DATABASE_NAME);
+  const db = serializeTransactions(rawDb);
   await runMigrations(db);
 
   const tokens = await loadAuthSessionTokens();
