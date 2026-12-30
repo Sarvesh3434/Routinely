@@ -54,10 +54,14 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [conflicts, setConflicts] = useState<SyncConflictItem[]>([]);
 
   const syncInFlightRef = useRef(false);
-  const retryDelayMsRef = useRef(4000);
+  const retryDelayMsRef = useRef(5000);
+  const retryCountRef = useRef(0);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSyncErrorRef = useRef<string | null>(null);
   const lastRolloverRef = useRef(0);
+  const initialSessionSyncedRef = useRef<string | null>(null);
+  const lastAutoPendingRef = useRef<number>(-1);
+  const syncNowRef = useRef<() => Promise<void>>(async () => {});
 
   const loadLocalSyncState = useCallback(async () => {
     if (!ready || !userId) return;
@@ -105,7 +109,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         accessToken,
         refreshAccessToken: refreshSessionIfNeeded,
       });
-      retryDelayMsRef.current = 4000;
+      retryDelayMsRef.current = 5000;
+      retryCountRef.current = 0;
       lastSyncErrorRef.current = null;
       setLastSyncedAt(result.serverTimestamp);
       setLastSyncError(null);
@@ -120,16 +125,19 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       setLastSyncError(msg);
       await loadLocalSyncState();
 
-      // Exponential backoff retry (respecting 429 rate limits cleanly).
-      const isRateLimited = msg.toLowerCase().includes('too many');
-      const delay = isRateLimited
-        ? Math.max(30000, retryDelayMsRef.current)
-        : retryDelayMsRef.current;
-      retryDelayMsRef.current = Math.min(120000, delay * 2);
-      retryTimerRef.current = setTimeout(() => {
-        retryTimerRef.current = null;
-        void syncNow();
-      }, delay);
+      // Bounded exponential backoff retry (max 3 automatic retries).
+      if (retryCountRef.current < 3) {
+        retryCountRef.current += 1;
+        const isRateLimited = msg.toLowerCase().includes('too many');
+        const delay = isRateLimited
+          ? Math.max(30000, retryDelayMsRef.current)
+          : retryDelayMsRef.current;
+        retryDelayMsRef.current = Math.min(120000, delay * 2);
+        retryTimerRef.current = setTimeout(() => {
+          retryTimerRef.current = null;
+          void syncNowRef.current();
+        }, delay);
+      }
     } finally {
       syncInFlightRef.current = false;
       setIsSyncing(false);
@@ -146,11 +154,21 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     userId,
   ]);
 
+  syncNowRef.current = syncNow;
+
+  const isCloudUser = Boolean(profile && !profile.isLocalOnly);
+
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       const online =
         Boolean(state.isConnected) && state.isInternetReachable !== false;
-      setIsOnline(online);
+      setIsOnline((prev) => {
+        if (!prev && online) {
+          lastAutoPendingRef.current = -1;
+          retryCountRef.current = 0;
+        }
+        return online;
+      });
     });
     return () => {
       unsubscribe();
@@ -161,44 +179,54 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        void syncNow();
+        void syncNowRef.current();
       }
     });
     return () => subscription.remove();
-  }, [syncNow]);
+  }, []);
 
-  // Debounced auto-sync when online + authenticated + local outbox changes,
-  // plus immediate upload at 12:00 AM midnight rollover.
+  // Debounced auto-sync only when:
+  // 1. Authenticated cloud session initializes or reconnects,
+  // 2. Local pending count changes to a new non-zero queue, or
+  // 3. 12:00 AM rollover increments rolloverCount.
+  // Never re-triggers on profile/lastSyncedAt state updates.
   useEffect(() => {
-    if (!isOnline || !accessToken || !profile || profile.isLocalOnly) {
+    if (!ready || !userId || !isOnline || !accessToken || !isCloudUser) {
       return;
     }
+
+    const sessionKey = `${userId}:${accessToken.slice(-12)}`;
+    const isInitialForSession = initialSessionSyncedRef.current !== sessionKey;
     const isRolloverTrigger = rolloverCount > lastRolloverRef.current;
+    const hasNewPendingChanges =
+      pendingSyncCount > 0 && pendingSyncCount !== lastAutoPendingRef.current;
+
+    if (pendingSyncCount === 0) {
+      lastAutoPendingRef.current = 0;
+    }
+
+    if (!isInitialForSession && !isRolloverTrigger && !hasNewPendingChanges) {
+      return;
+    }
+
     if (isRolloverTrigger) {
       lastRolloverRef.current = rolloverCount;
-    } else if (
-      lastSyncErrorRef.current ||
-      (pendingSyncCount === 0 && lastSyncedAt !== null)
-    ) {
-      return;
+    }
+    if (isInitialForSession) {
+      initialSessionSyncedRef.current = sessionKey;
+    }
+    if (hasNewPendingChanges) {
+      lastAutoPendingRef.current = pendingSyncCount;
     }
 
     const timer = setTimeout(
       () => {
-        void syncNow();
+        void syncNowRef.current();
       },
       isRolloverTrigger ? 150 : 900
     );
     return () => clearTimeout(timer);
-  }, [
-    accessToken,
-    isOnline,
-    lastSyncedAt,
-    pendingSyncCount,
-    profile,
-    rolloverCount,
-    syncNow,
-  ]);
+  }, [accessToken, isCloudUser, isOnline, pendingSyncCount, ready, rolloverCount, userId]);
 
   const keepLocalConflict = useCallback(
     async (conflict: SyncConflictItem) => {

@@ -70,8 +70,14 @@ export async function listPendingSyncOperations(
   const rows = await db.getAllAsync<SyncOpRow>(
     `SELECT * FROM sync_operations
      WHERE user_id = ?
-       AND status IN ('pending', 'failed')
-       AND (last_error IS NULL OR last_error NOT LIKE 'CONFLICT:%')
+       AND (
+         status = 'pending'
+         OR (
+           status = 'failed'
+           AND retry_count < 5
+           AND (last_error IS NULL OR last_error NOT LIKE 'CONFLICT:%')
+         )
+       )
      ORDER BY created_at ASC
      LIMIT ?`,
     userId,

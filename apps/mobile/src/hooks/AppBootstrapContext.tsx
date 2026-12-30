@@ -65,7 +65,16 @@ export function AppBootstrapProvider({
             activeUserId
           ),
           db.getFirstAsync<{ total: number }>(
-            "SELECT COUNT(*) as total FROM sync_operations WHERE user_id = ? AND status IN ('pending', 'failed')",
+            `SELECT COUNT(*) as total FROM sync_operations
+             WHERE user_id = ?
+               AND (
+                 status = 'pending'
+                 OR (
+                   status = 'failed'
+                   AND retry_count < 5
+                   AND (last_error IS NULL OR last_error NOT LIKE 'CONFLICT:%')
+                 )
+               )`,
             activeUserId
           ),
         ]);
@@ -96,7 +105,16 @@ export function AppBootstrapProvider({
       const updated = await updateThemeMode(db, userId, mode, generateUuid);
       if (updated) {
         const syncRow = await db.getFirstAsync<{ total: number }>(
-          "SELECT COUNT(*) as total FROM sync_operations WHERE user_id = ? AND status IN ('pending', 'failed')",
+          `SELECT COUNT(*) as total FROM sync_operations
+           WHERE user_id = ?
+             AND (
+               status = 'pending'
+               OR (
+                 status = 'failed'
+                 AND retry_count < 5
+                 AND (last_error IS NULL OR last_error NOT LIKE 'CONFLICT:%')
+               )
+             )`,
           userId
         );
         setSettings(updated);
@@ -113,7 +131,16 @@ export function AppBootstrapProvider({
       const updated = await updateAccentTheme(db, userId, accent, generateUuid);
       if (updated) {
         const syncRow = await db.getFirstAsync<{ total: number }>(
-          "SELECT COUNT(*) as total FROM sync_operations WHERE user_id = ? AND status IN ('pending', 'failed')",
+          `SELECT COUNT(*) as total FROM sync_operations
+           WHERE user_id = ?
+             AND (
+               status = 'pending'
+               OR (
+                 status = 'failed'
+                 AND retry_count < 5
+                 AND (last_error IS NULL OR last_error NOT LIKE 'CONFLICT:%')
+               )
+             )`,
           userId
         );
         setSettings(updated);
