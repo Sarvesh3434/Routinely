@@ -28,14 +28,22 @@ async function requestJson<T>(
   options: RequestInit & { accessToken?: string } = {}
 ): Promise<T> {
   const { accessToken, headers, ...rest } = options;
-  const res = await fetch(`${DEFAULT_API_BASE_URL}${path}`, {
-    ...rest,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-      ...(headers ?? {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${DEFAULT_API_BASE_URL}${path}`, {
+      ...rest,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(headers ?? {}),
+      },
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      `Could not reach the Routinely server at ${DEFAULT_API_BASE_URL}. Make sure "npm run server" is running.`
+    );
+  }
 
   if (res.status === 204) {
     return undefined as T;

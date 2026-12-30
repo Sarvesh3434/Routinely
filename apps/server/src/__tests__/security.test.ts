@@ -176,6 +176,7 @@ test('security: helmet headers, token validation, payload validation, and strict
     // 1. Helmet headers present
     const health = await fetch(`${baseUrl}/health`);
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(health.headers.get('cross-origin-resource-policy'), 'cross-origin');
 
     // 2. Protected endpoints reject missing or forged tokens
     const syncUnauth = await fetch(`${baseUrl}/sync/pull`);

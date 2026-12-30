@@ -22,7 +22,12 @@ export function createApp(options: {
 }) {
   const app = express();
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      // Allow cross-origin fetches from Expo Web (which sets COEP: credentialless for SQLite WASM)
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
   app.use(
     cors({
       origin: options.config.corsOrigin === '*' ? true : options.config.corsOrigin,
