@@ -29,10 +29,10 @@ import {
   ActivityCard,
   AnimatedProgressBar,
   Card,
-  DailyCheckInCard,
   FadeSlideIn,
   MonthlyHeatmap,
   ProgressLogModal,
+  RestDayCard,
   ScalePressable,
   ScreenContainer,
   WeeklyHeatmap,
@@ -59,11 +59,13 @@ export default function CalendarScreen() {
     categories,
     logs,
     draftLogIds,
-    checkIns,
+    restDays,
+    restDates,
     getScheduledForDate,
     getProgressForActivity,
     logProgress,
-    saveCheckIn,
+    saveRestDay,
+    removeRestDay,
     fetchLogRevisions,
   } = useActivities();
 
@@ -114,8 +116,9 @@ export default function CalendarScreen() {
         dateStr,
         todayStr,
         draftLogIds,
+        restDates,
       }),
-    [activities, draftLogIds, logsByActivity, todayStr]
+    [activities, draftLogIds, logsByActivity, restDates, todayStr]
   );
 
   const selectedSummary = useMemo(
@@ -131,12 +134,14 @@ export default function CalendarScreen() {
         items: activities,
         logsByActivity,
         todayStr,
+        restDates,
       }),
     [
       monthCursor.year,
       monthCursor.monthIndex,
       activities,
       logsByActivity,
+      restDates,
       todayStr,
     ]
   );
@@ -459,15 +464,15 @@ export default function CalendarScreen() {
         />
       ) : null}
 
-      {!isViewingFuture ? (
-        <DailyCheckInCard
-          dateStr={selectedDate}
-          existing={checkIns.find((c) => c.checkInDate === selectedDate) ?? null}
-          onSave={async (input) => {
-            await saveCheckIn(input);
-          }}
-        />
-      ) : null}
+      <RestDayCard
+        dateStr={selectedDate}
+        isFuture={isViewingFuture}
+        existing={restDays.find((r) => r.restDate === selectedDate) ?? null}
+        onSave={async (input) => {
+          await saveRestDay(input);
+        }}
+        onRemove={removeRestDay}
+      />
     </View>
   );
 

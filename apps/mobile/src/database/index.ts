@@ -57,11 +57,18 @@ export {
   updateResolution,
   type ResolutionWithLinks,
 } from './resolutionRepository';
+export {
+  deleteScheduledRestDay,
+  listScheduledRestDays,
+  upsertScheduledRestDay,
+} from './restDayRepository';
 export { INITIAL_PRAGMAS, MIGRATIONS, type Migration } from './schema';
 export {
+  getCustomAccentHex,
   getUserProfile,
   getUserSettings,
   updateAccentTheme,
+  updateCustomAccentHex,
   updateDisplayName,
   updateThemeMode,
 } from './settingsRepository';

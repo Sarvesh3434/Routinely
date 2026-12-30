@@ -19,7 +19,7 @@ import {
   WifiOff,
 } from 'lucide-react-native';
 import type { AccentTheme, ThemeMode } from '@routinely/shared';
-import { Card, ScreenContainer } from '../../src/components';
+import { Card, ColorPalettePicker, ScreenContainer } from '../../src/components';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { useAppBootstrap } from '../../src/hooks/AppBootstrapContext';
 import { useAuth } from '../../src/hooks/AuthContext';
@@ -45,7 +45,7 @@ const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: typeof Sun }[] = [
 ];
 
 export default function SettingsScreen() {
-  const { colors, mode, accentTheme, setMode, setAccentTheme } = useTheme();
+  const { colors, mode, setMode } = useTheme();
   const {
     userId,
     profile,
@@ -53,6 +53,7 @@ export default function SettingsScreen() {
     categoryCount,
     persistThemeMode,
     persistAccentTheme,
+    persistCustomAccentHex,
     saveDisplayName,
   } = useAppBootstrap();
   const { hasSessionTokens, signOut } = useAuth();
@@ -81,11 +82,6 @@ export default function SettingsScreen() {
   const handleSelectTheme = async (nextMode: ThemeMode) => {
     setMode(nextMode);
     await persistThemeMode(nextMode);
-  };
-
-  const handleSelectAccent = async (nextAccent: AccentTheme) => {
-    setAccentTheme(nextAccent);
-    await persistAccentTheme(nextAccent);
   };
 
   const handleSaveName = async () => {
@@ -472,54 +468,10 @@ export default function SettingsScreen() {
             { borderTopColor: colors.borderSubtle },
           ]}
         >
-          <View style={styles.paletteHeader}>
-            <Palette size={16} color={colors.accent} />
-            <Text style={[typography.bodyMedium, { color: colors.textPrimary }]}>
-              Color Palette
-            </Text>
-          </View>
-          <View style={styles.paletteGrid}>
-            {ACCENT_PALETTES.map((palette) => {
-              const selected = accentTheme === palette.id;
-              return (
-                <Pressable
-                  key={palette.id}
-                  onPress={() => void handleSelectAccent(palette.id)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  style={[
-                    styles.paletteChip,
-                    {
-                      backgroundColor: selected
-                        ? colors.accentSoft
-                        : colors.surfaceSubtle,
-                      borderColor: selected
-                        ? colors.accent
-                        : colors.borderSubtle,
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.paletteSwatch,
-                      { backgroundColor: palette.swatch },
-                    ]}
-                  />
-                  <Text
-                    style={[
-                      typography.caption,
-                      {
-                        color: selected ? colors.accent : colors.textPrimary,
-                        fontWeight: selected ? '700' : '500',
-                      },
-                    ]}
-                  >
-                    {palette.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <ColorPalettePicker
+            onSelectPreset={persistAccentTheme}
+            onSelectCustomHex={persistCustomAccentHex}
+          />
         </View>
       </Card>
 

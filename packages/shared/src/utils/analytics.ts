@@ -154,8 +154,22 @@ export function computeDaySummary(params: {
   dateStr: string;
   todayStr: string;
   draftLogIds?: Set<string>;
+  restDates?: Set<string>;
 }): DaySummary {
-  const { items, logsByActivity, dateStr, todayStr, draftLogIds } = params;
+  const { items, logsByActivity, dateStr, todayStr, draftLogIds, restDates } =
+    params;
+
+  if (restDates?.has(dateStr)) {
+    return {
+      date: dateStr,
+      scheduledCount: 0,
+      completedCount: 0,
+      pendingCount: 0,
+      completionRatio: 0,
+      percentage: 0,
+      cellState: 'unscheduled',
+    };
+  }
 
   const scheduled = items.filter((item) =>
     isActivityScheduledOnDate(item.activity, item.schedule, dateStr)
@@ -222,8 +236,9 @@ export function calculateStreaks(params: {
   items: SchedulableActivity[];
   logs: ActivityLog[];
   todayStr: string;
+  restDates?: Set<string>;
 }): StreakSummary {
-  const { items, logs, todayStr } = params;
+  const { items, logs, todayStr, restDates } = params;
   const activeItems = items.filter((item) => item.activity.status === 'active');
   if (activeItems.length === 0) {
     return { currentStreak: 0, longestStreak: 0 };
@@ -255,6 +270,7 @@ export function calculateStreaks(params: {
       logsByActivity,
       dateStr,
       todayStr,
+      restDates,
     });
 
     if (summary.scheduledCount > 0) {
@@ -288,9 +304,17 @@ export function getMonthCalendarCells(params: {
   logsByActivity: Map<string, ActivityLog[]>;
   todayStr: string;
   filterActivityId?: string | null;
+  restDates?: Set<string>;
 }): MonthCalendarCell[] {
-  const { year, monthIndex, items, logsByActivity, todayStr, filterActivityId } =
-    params;
+  const {
+    year,
+    monthIndex,
+    items,
+    logsByActivity,
+    todayStr,
+    filterActivityId,
+    restDates,
+  } = params;
   const scopedItems = filterItems(items, filterActivityId);
   const firstDay = new Date(year, monthIndex, 1);
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
@@ -314,6 +338,7 @@ export function getMonthCalendarCells(params: {
       logsByActivity,
       dateStr,
       todayStr,
+      restDates,
     });
     cells.push({
       key: dateStr,
@@ -341,8 +366,16 @@ export function getYearlyContributionGrid(params: {
   logsByActivity: Map<string, ActivityLog[]>;
   todayStr: string;
   filterActivityId?: string | null;
+  restDates?: Set<string>;
 }): YearlyContributionGrid {
-  const { year, items, logsByActivity, todayStr, filterActivityId } = params;
+  const {
+    year,
+    items,
+    logsByActivity,
+    todayStr,
+    filterActivityId,
+    restDates,
+  } = params;
   const scopedItems = filterItems(items, filterActivityId);
 
   const jan1 = new Date(year, 0, 1);
@@ -380,6 +413,7 @@ export function getYearlyContributionGrid(params: {
               logsByActivity,
               dateStr,
               todayStr,
+              restDates,
             })
           : null,
       });

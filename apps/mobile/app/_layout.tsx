@@ -13,7 +13,13 @@ import { SyncProvider } from '../src/hooks/SyncContext';
 import { ThemeProvider, useTheme } from '../src/theme';
 
 function RootNavigator() {
-  const { resolvedScheme, colors, setMode, setAccentTheme } = useTheme();
+  const {
+    resolvedScheme,
+    colors,
+    setMode,
+    setAccentTheme,
+    setCustomAccentHex,
+  } = useTheme();
   const bootstrap = useAppBootstrap();
 
   useEffect(() => {
@@ -23,11 +29,14 @@ function RootNavigator() {
     if (bootstrap.settings?.accentTheme) {
       setAccentTheme(bootstrap.settings.accentTheme);
     }
+    setCustomAccentHex(bootstrap.customAccentHex);
   }, [
     bootstrap.settings?.themeMode,
     bootstrap.settings?.accentTheme,
+    bootstrap.customAccentHex,
     setMode,
     setAccentTheme,
+    setCustomAccentHex,
   ]);
 
   if (!bootstrap.ready) {

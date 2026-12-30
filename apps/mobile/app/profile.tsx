@@ -28,7 +28,7 @@ import {
   computeOverallAnalytics,
   toLocalDateString,
 } from '@routinely/shared';
-import { Card, ScreenContainer } from '../src/components';
+import { Card, ColorPalettePicker, ScreenContainer } from '../src/components';
 import { useActivities } from '../src/hooks/ActivitiesContext';
 import { useAppBootstrap } from '../src/hooks/AppBootstrapContext';
 import { useAuth } from '../src/hooks/AuthContext';
@@ -43,12 +43,13 @@ import {
 import { showNotice } from '../src/utils/alerts';
 
 export default function ProfileScreen() {
-  const { colors, accentTheme, setAccentTheme } = useTheme();
+  const { colors } = useTheme();
   const {
     profile,
     pendingSyncCount,
     saveDisplayName,
     persistAccentTheme,
+    persistCustomAccentHex,
   } = useAppBootstrap();
   const { signOut } = useAuth();
   const { activities, categories, logs, resolutions, reminders } =
@@ -350,47 +351,10 @@ export default function ProfileScreen() {
       </Card>
 
       <Card>
-        <View style={styles.sectionHeader}>
-          <Palette size={17} color={colors.accent} />
-          <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
-            Quick Color Theme
-          </Text>
-        </View>
-        <View style={styles.paletteRow}>
-          {ACCENT_PALETTES.map((p) => {
-            const active = accentTheme === p.id;
-            return (
-              <Pressable
-                key={p.id}
-                onPress={() => {
-                  setAccentTheme(p.id);
-                  void persistAccentTheme(p.id);
-                }}
-                style={[
-                  styles.paletteChip,
-                  {
-                    backgroundColor: active
-                      ? colors.accentSoft
-                      : colors.surfaceSubtle,
-                    borderColor: active ? colors.accent : colors.borderSubtle,
-                  },
-                ]}
-              >
-                <View
-                  style={[styles.swatch, { backgroundColor: p.swatch }]}
-                />
-                <Text
-                  style={[
-                    typography.micro,
-                    { color: active ? colors.accent : colors.textPrimary },
-                  ]}
-                >
-                  {p.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <ColorPalettePicker
+          onSelectPreset={persistAccentTheme}
+          onSelectCustomHex={persistCustomAccentHex}
+        />
       </Card>
 
       <Card>

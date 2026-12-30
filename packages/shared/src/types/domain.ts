@@ -2,7 +2,17 @@ export type UUID = string;
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-export type AccentTheme = 'emerald' | 'ocean' | 'coral' | 'violet' | 'teal';
+export type AccentTheme =
+  | 'emerald'
+  | 'ocean'
+  | 'coral'
+  | 'violet'
+  | 'teal'
+  | 'amber'
+  | 'indigo'
+  | 'crimson'
+  | 'sky'
+  | 'slate';
 
 export type ActivityFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
 

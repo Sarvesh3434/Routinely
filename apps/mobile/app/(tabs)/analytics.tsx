@@ -37,6 +37,7 @@ export default function AnalyticsScreen() {
     categories,
     logs,
     draftLogIds,
+    restDates,
     resolutions,
     getProgressForActivity,
   } = useActivities();
@@ -97,6 +98,7 @@ export default function AnalyticsScreen() {
         logsByActivity,
         todayStr,
         filterActivityId,
+        restDates,
       }),
     [
       monthCursor.year,
@@ -105,6 +107,7 @@ export default function AnalyticsScreen() {
       logsByActivity,
       todayStr,
       filterActivityId,
+      restDates,
     ]
   );
 
@@ -116,8 +119,16 @@ export default function AnalyticsScreen() {
         logsByActivity,
         todayStr,
         filterActivityId,
+        restDates,
       }),
-    [selectedYear, activities, logsByActivity, todayStr, filterActivityId]
+    [
+      selectedYear,
+      activities,
+      logsByActivity,
+      todayStr,
+      filterActivityId,
+      restDates,
+    ]
   );
 
   const selectedDayItems = useMemo(() => {
@@ -139,8 +150,17 @@ export default function AnalyticsScreen() {
         dateStr: selectedDate,
         todayStr,
         draftLogIds,
+        restDates,
       }),
-    [activities, draftLogIds, filterActivityId, logsByActivity, selectedDate, todayStr]
+    [
+      activities,
+      draftLogIds,
+      filterActivityId,
+      logsByActivity,
+      restDates,
+      selectedDate,
+      todayStr,
+    ]
   );
 
   const selectedDateFormatted = useMemo(() => {

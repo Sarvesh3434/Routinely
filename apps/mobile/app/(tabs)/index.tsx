@@ -24,12 +24,12 @@ import {
   ActivityCard,
   AnimatedProgressBar,
   Card,
-  DailyCheckInCard,
   FadeSlideIn,
   FocusTimerModal,
   ProgressLogModal,
   PulsingDot,
   QuickLogBar,
+  RestDayCard,
   ScalePressable,
   ScreenContainer,
   WeeklyHeatmap,
@@ -58,12 +58,14 @@ export default function HomeScreen() {
     categories,
     logs,
     draftLogIds,
-    checkIns,
+    restDays,
+    restDates,
     resolutions,
     getScheduledForDate,
     getProgressForActivity,
     logProgress,
-    saveCheckIn,
+    saveRestDay,
+    removeRestDay,
   } = useActivities();
 
   const { greeting, formattedToday, currentMonday } = useMemo(() => {
@@ -113,8 +115,9 @@ export default function HomeScreen() {
         items: activities,
         logs,
         todayStr,
+        restDates,
       }),
-    [activities, logs, todayStr]
+    [activities, logs, restDates, todayStr]
   );
 
   const getDaySummary = useCallback(
@@ -125,8 +128,9 @@ export default function HomeScreen() {
         dateStr,
         todayStr,
         draftLogIds,
+        restDates,
       }),
-    [activities, draftLogIds, logsByActivity, todayStr]
+    [activities, draftLogIds, logsByActivity, restDates, todayStr]
   );
 
   const selectedSummary = useMemo(
@@ -207,9 +211,9 @@ export default function HomeScreen() {
     });
   };
 
-  const selectedCheckIn = useMemo(
-    () => checkIns.find((c) => c.checkInDate === selectedDate) ?? null,
-    [checkIns, selectedDate]
+  const selectedRestDay = useMemo(
+    () => restDays.find((r) => r.restDate === selectedDate) ?? null,
+    [restDays, selectedDate]
   );
 
   const { pendingItems, completedItems } = useMemo(() => {
@@ -314,9 +318,13 @@ export default function HomeScreen() {
               {selectedHeading}
             </Text>
             <Text style={[typography.titleSm, { color: colors.accent }]}>
-              {isViewingFuture
-                ? 'Upcoming'
-                : `${selectedSummary.completedCount}/${selectedSummary.scheduledCount} tasks completed`}
+              {selectedRestDay
+                ? selectedRestDay.dayType === 'rest'
+                  ? 'Rest Day'
+                  : 'Cheat Day'
+                : isViewingFuture
+                  ? 'Upcoming'
+                  : `${selectedSummary.completedCount}/${selectedSummary.scheduledCount} tasks completed`}
             </Text>
           </View>
           <AnimatedProgressBar
@@ -371,17 +379,17 @@ export default function HomeScreen() {
         />
       </FadeSlideIn>
 
-      {!isViewingFuture ? (
-        <FadeSlideIn delayMs={95}>
-          <DailyCheckInCard
-            dateStr={selectedDate}
-            existing={selectedCheckIn}
-            onSave={async (input) => {
-              await saveCheckIn(input);
-            }}
-          />
-        </FadeSlideIn>
-      ) : null}
+      <FadeSlideIn delayMs={95}>
+        <RestDayCard
+          dateStr={selectedDate}
+          isFuture={isViewingFuture}
+          existing={selectedRestDay}
+          onSave={async (input) => {
+            await saveRestDay(input);
+          }}
+          onRemove={removeRestDay}
+        />
+      </FadeSlideIn>
 
       <FadeSlideIn delayMs={110}>
         <ScalePressable onPress={() => router.push('/resolutions')} scaleTo={0.985}>

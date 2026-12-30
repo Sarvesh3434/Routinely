@@ -288,4 +288,23 @@ export const MIGRATIONS: Migration[] = [
         ON daily_checkins (user_id, checkin_date);`,
     ],
   },
+  {
+    version: 6,
+    name: 'add_rest_days_and_custom_accent',
+    statements: [
+      `ALTER TABLE user_settings ADD COLUMN custom_accent_hex TEXT;`,
+      `CREATE TABLE IF NOT EXISTS scheduled_rest_days (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        rest_date TEXT NOT NULL,
+        day_type TEXT NOT NULL CHECK (day_type IN ('rest', 'cheat')),
+        note TEXT,
+        updated_at TEXT NOT NULL,
+        UNIQUE(user_id, rest_date),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_scheduled_rest_days_user_date
+        ON scheduled_rest_days (user_id, rest_date);`,
+    ],
+  },
 ];

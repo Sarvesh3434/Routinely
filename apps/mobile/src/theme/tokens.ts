@@ -67,7 +67,128 @@ export const ACCENT_PALETTES: AccentPaletteMeta[] = [
     swatch: '#1F883D',
     description: 'Classic contribution green',
   },
+  {
+    id: 'amber',
+    label: 'Solar Amber',
+    swatch: '#D97706',
+    description: 'Warm gold & espresso',
+  },
+  {
+    id: 'indigo',
+    label: 'Indigo',
+    swatch: '#4F46E5',
+    description: 'Deep ink & royal indigo',
+  },
+  {
+    id: 'crimson',
+    label: 'Crimson',
+    swatch: '#DC2626',
+    description: 'Bold ruby & slate',
+  },
+  {
+    id: 'sky',
+    label: 'Glacier Sky',
+    swatch: '#0284C7',
+    description: 'Airy azure & frost',
+  },
+  {
+    id: 'slate',
+    label: 'Graphite',
+    swatch: '#475569',
+    description: 'Minimal monochrome slate',
+  },
 ];
+
+export const CUSTOM_SWATCH_PRESETS = [
+  '#2563EB',
+  '#06B6D4',
+  '#10B981',
+  '#84CC16',
+  '#EAB308',
+  '#F97316',
+  '#EC4899',
+  '#A855F7',
+  '#6366F1',
+  '#14B8A6',
+] as const;
+
+export function normalizeHexColor(raw: string): string | null {
+  const cleaned = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned.toUpperCase()}`;
+  }
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return `#${cleaned
+      .split('')
+      .map((c) => c + c)
+      .join('')
+      .toUpperCase()}`;
+  }
+  return null;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const norm = normalizeHexColor(hex) ?? '#2563EB';
+  const num = parseInt(norm.slice(1), 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function mixHex(a: string, b: string, weightA: number): string {
+  const [r1, g1, b1] = hexToRgb(a);
+  const [r2, g2, b2] = hexToRgb(b);
+  const w = Math.max(0, Math.min(1, weightA));
+  const r = Math.round(r1 * w + r2 * (1 - w));
+  const g = Math.round(g1 * w + g2 * (1 - w));
+  const bl = Math.round(b1 * w + b2 * (1 - w));
+  return `#${[r, g, bl].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+function getContrastText(hex: string): string {
+  const [r, g, b] = hexToRgb(hex);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#0F172A' : '#FFFFFF';
+}
+
+export function buildCustomThemeColors(
+  scheme: 'light' | 'dark',
+  base: ThemeColors,
+  rawHex: string
+): ThemeColors {
+  const accent = normalizeHexColor(rawHex);
+  if (!accent) return base;
+
+  if (scheme === 'dark') {
+    return {
+      ...base,
+      accent,
+      accentSoft: mixHex(accent, base.surface, 0.2),
+      accentText: getContrastText(accent),
+      success: accent,
+      heatmap: {
+        ...base.heatmap,
+        level1: mixHex(accent, base.background, 0.28),
+        level2: mixHex(accent, base.background, 0.5),
+        level3: mixHex(accent, base.background, 0.76),
+        level4: accent,
+      },
+    };
+  }
+
+  return {
+    ...base,
+    accent,
+    accentSoft: mixHex(accent, '#FFFFFF', 0.13),
+    accentText: getContrastText(accent),
+    success: accent,
+    heatmap: {
+      ...base.heatmap,
+      level1: mixHex(accent, '#FFFFFF', 0.25),
+      level2: mixHex(accent, '#FFFFFF', 0.48),
+      level3: mixHex(accent, '#FFFFFF', 0.74),
+      level4: accent,
+    },
+  };
+}
 
 export const spacing = {
   xs: 4,
@@ -97,7 +218,8 @@ export const typography = {
   micro: { fontSize: 11, fontWeight: '600' as const, lineHeight: 14 },
 } as const;
 
-const LIGHT_PALETTES: Record<AccentTheme, ThemeColors> = {
+const BASE_LIGHT_PALETTES: Partial<Record<AccentTheme, ThemeColors>> &
+  Pick<Record<AccentTheme, ThemeColors>, 'ocean' | 'emerald' | 'coral' | 'violet' | 'teal'> = {
   emerald: {
     background: '#F6F8FA',
     surface: '#FFFFFF',
@@ -240,7 +362,8 @@ const LIGHT_PALETTES: Record<AccentTheme, ThemeColors> = {
   },
 };
 
-const DARK_PALETTES: Record<AccentTheme, ThemeColors> = {
+const BASE_DARK_PALETTES: Partial<Record<AccentTheme, ThemeColors>> &
+  Pick<Record<AccentTheme, ThemeColors>, 'ocean' | 'emerald' | 'coral' | 'violet' | 'teal'> = {
   emerald: {
     background: '#0D1117',
     surface: '#161B22',
@@ -383,12 +506,35 @@ const DARK_PALETTES: Record<AccentTheme, ThemeColors> = {
   },
 };
 
+export const LIGHT_PALETTES: Record<AccentTheme, ThemeColors> = {
+  ...BASE_LIGHT_PALETTES,
+  amber: buildCustomThemeColors('light', BASE_LIGHT_PALETTES.coral, '#D97706'),
+  indigo: buildCustomThemeColors('light', BASE_LIGHT_PALETTES.violet, '#4F46E5'),
+  crimson: buildCustomThemeColors('light', BASE_LIGHT_PALETTES.coral, '#DC2626'),
+  sky: buildCustomThemeColors('light', BASE_LIGHT_PALETTES.ocean, '#0284C7'),
+  slate: buildCustomThemeColors('light', BASE_LIGHT_PALETTES.ocean, '#475569'),
+};
+
+export const DARK_PALETTES: Record<AccentTheme, ThemeColors> = {
+  ...BASE_DARK_PALETTES,
+  amber: buildCustomThemeColors('dark', BASE_DARK_PALETTES.coral, '#FBBF24'),
+  indigo: buildCustomThemeColors('dark', BASE_DARK_PALETTES.violet, '#818CF8'),
+  crimson: buildCustomThemeColors('dark', BASE_DARK_PALETTES.coral, '#F87171'),
+  sky: buildCustomThemeColors('dark', BASE_DARK_PALETTES.ocean, '#38BDF8'),
+  slate: buildCustomThemeColors('dark', BASE_DARK_PALETTES.ocean, '#94A3B8'),
+};
+
 export function getThemeColors(
   scheme: 'light' | 'dark',
-  accentTheme: AccentTheme = 'ocean'
+  accentTheme: AccentTheme = 'ocean',
+  customAccentHex: string | null = null
 ): ThemeColors {
   const table = scheme === 'dark' ? DARK_PALETTES : LIGHT_PALETTES;
-  return table[accentTheme] ?? table.ocean;
+  const base = table[accentTheme] ?? table.ocean;
+  if (customAccentHex) {
+    return buildCustomThemeColors(scheme, base, customAccentHex);
+  }
+  return base;
 }
 
 export const lightColors: ThemeColors = LIGHT_PALETTES.ocean;

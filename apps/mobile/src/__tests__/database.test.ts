@@ -46,11 +46,18 @@ import {
   updateResolution,
 } from '../database/resolutionRepository';
 import {
+  getCustomAccentHex,
   getUserProfile,
   getUserSettings,
   updateAccentTheme,
+  updateCustomAccentHex,
   updateThemeMode,
 } from '../database/settingsRepository';
+import {
+  deleteScheduledRestDay,
+  listScheduledRestDays,
+  upsertScheduledRestDay,
+} from '../database/restDayRepository';
 import {
   applyPulledChanges,
   getSyncMetadata,
@@ -863,6 +870,47 @@ test('daily check-ins upsert mood, energy, and note offline per date', async () 
     const list = await listDailyCheckIns(executor, userId);
     assert.equal(list.length, 1);
     assert.equal(list[0].note, 'Finished everything');
+  } finally {
+    close();
+  }
+});
+
+test('scheduled rest/cheat days and custom accent hex persist offline', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    // Schedule a future rest day in advance
+    const rest = await upsertScheduledRestDay(
+      executor,
+      userId,
+      { restDate: '2027-01-03', dayType: 'rest', note: 'Sunday recovery' },
+      nextId
+    );
+    assert.equal(rest.dayType, 'rest');
+
+    // Update same date to cheat day
+    const cheat = await upsertScheduledRestDay(
+      executor,
+      userId,
+      { restDate: '2027-01-03', dayType: 'cheat', note: 'Birthday dinner' },
+      nextId
+    );
+    assert.equal(cheat.id, rest.id);
+    assert.equal(cheat.dayType, 'cheat');
+    assert.equal((await listScheduledRestDays(executor, userId)).length, 1);
+
+    await deleteScheduledRestDay(executor, userId, '2027-01-03');
+    assert.equal((await listScheduledRestDays(executor, userId)).length, 0);
+
+    // Custom accent hex persistence
+    await updateCustomAccentHex(executor, userId, '#06B6D4');
+    assert.equal(await getCustomAccentHex(executor, userId), '#06B6D4');
+    await updateCustomAccentHex(executor, userId, null);
+    assert.equal(await getCustomAccentHex(executor, userId), null);
   } finally {
     close();
   }

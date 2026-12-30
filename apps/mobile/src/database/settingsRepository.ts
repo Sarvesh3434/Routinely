@@ -165,3 +165,28 @@ export async function updateDisplayName(
     userId
   );
 }
+
+export async function getCustomAccentHex(
+  db: SQLiteExecutor,
+  userId: string
+): Promise<string | null> {
+  const row = await db.getFirstAsync<{ custom_accent_hex: string | null }>(
+    `SELECT custom_accent_hex FROM user_settings
+     WHERE user_id = ? AND deleted_at IS NULL LIMIT 1`,
+    userId
+  );
+  return row?.custom_accent_hex ?? null;
+}
+
+export async function updateCustomAccentHex(
+  db: SQLiteExecutor,
+  userId: string,
+  hex: string | null
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE user_settings SET custom_accent_hex = ?, updated_at = ? WHERE user_id = ?`,
+    hex,
+    new Date().toISOString(),
+    userId
+  );
+}

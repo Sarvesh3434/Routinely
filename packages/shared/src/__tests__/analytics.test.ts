@@ -210,3 +210,32 @@ test('computeDaySummary excludes unlogged quick-increment drafts on today until 
   });
   assert.equal(pastMidnight.percentage, 67);
 });
+
+test('scheduled rest and cheat days are neutral and preserve streaks', () => {
+  const activity = makeDailyActivity('a1', '2026-12-20');
+  const logs = [
+    makeLog('a1', '2026-12-20', 1),
+    // 2026-12-21 is scheduled as a rest day (no completion required)
+    makeLog('a1', '2026-12-22', 1),
+  ];
+  const restDates = new Set(['2026-12-21', '2026-12-25']);
+
+  const restDaySummary = computeDaySummary({
+    items: [{ activity, schedule: null }],
+    logsByActivity: indexLogsByActivity(logs),
+    dateStr: '2026-12-21',
+    todayStr: '2026-12-22',
+    restDates,
+  });
+  assert.equal(restDaySummary.scheduledCount, 0);
+  assert.equal(restDaySummary.cellState, 'unscheduled');
+
+  const streaks = calculateStreaks({
+    items: [{ activity, schedule: null }],
+    logs,
+    todayStr: '2026-12-22',
+    restDates,
+  });
+  assert.equal(streaks.currentStreak, 2);
+  assert.equal(streaks.longestStreak, 2);
+});

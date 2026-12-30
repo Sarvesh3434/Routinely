@@ -20,11 +20,11 @@ import {
   type CreateCategoryInput,
   type CreateNotificationRuleInput,
   type CreateResolutionInput,
-  type DailyCheckIn,
-  type DailyMood,
   type NotificationRule,
   type PeriodProgress,
   type ResolutionProgressSummary,
+  type RestDayType,
+  type ScheduledRestDay,
   type UpdateActivityInput,
   type UpdateNotificationRuleInput,
   type UpdateResolutionInput,
@@ -34,16 +34,17 @@ import {
   createCategory,
   createNotificationRule,
   createResolution,
+  deleteScheduledRestDay,
   finalizeEndedDaysSnapshot,
   getDatabaseContext,
   listActivitiesWithSchedule,
   listCategories,
-  listDailyCheckIns,
   listDraftLogIds,
   listLogRevisions,
   listLogsInRange,
   listNotificationRules,
   listResolutionsWithLinks,
+  listScheduledRestDays,
   recordActivityProgress,
   setActivityResolutions,
   setActivityStatus,
@@ -54,7 +55,7 @@ import {
   updateActivity,
   updateNotificationRule,
   updateResolution,
-  upsertDailyCheckIn,
+  upsertScheduledRestDay,
   type ActivityWithSchedule,
   type ResolutionWithLinks,
 } from '../database';
@@ -75,7 +76,8 @@ interface ActivitiesContextValue {
   activities: ActivityWithSchedule[];
   logs: ActivityLog[];
   draftLogIds: Set<string>;
-  checkIns: DailyCheckIn[];
+  restDays: ScheduledRestDay[];
+  restDates: Set<string>;
   resolutions: ResolutionWithLinks[];
   reminders: NotificationRule[];
   refreshAll: () => Promise<void>;
@@ -98,12 +100,12 @@ interface ActivitiesContextValue {
     reason?: string | null;
     isExplicit?: boolean;
   }) => Promise<ActivityLog>;
-  saveCheckIn: (input: {
-    checkInDate: string;
-    mood: DailyMood;
-    energy?: number;
+  saveRestDay: (input: {
+    restDate: string;
+    dayType: RestDayType;
     note?: string | null;
-  }) => Promise<DailyCheckIn>;
+  }) => Promise<ScheduledRestDay>;
+  removeRestDay: (restDate: string) => Promise<void>;
   fetchLogRevisions: (activityLogId: string) => Promise<ActivityLogRevision[]>;
   addResolution: (input: CreateResolutionInput) => Promise<ResolutionWithLinks>;
   editResolution: (
@@ -146,7 +148,7 @@ export function ActivitiesProvider({
   const [activities, setActivities] = useState<ActivityWithSchedule[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [draftLogIds, setDraftLogIds] = useState<Set<string>>(() => new Set());
-  const [checkIns, setCheckIns] = useState<DailyCheckIn[]>([]);
+  const [restDays, setRestDays] = useState<ScheduledRestDay[]>([]);
   const [resolutions, setResolutions] = useState<ResolutionWithLinks[]>([]);
   const [reminders, setReminders] = useState<NotificationRule[]>([]);
 
@@ -166,7 +168,7 @@ export function ActivitiesProvider({
       acts,
       loadedLogs,
       loadedDraftIds,
-      loadedCheckIns,
+      loadedRestDays,
       loadedResolutions,
       loadedReminders,
     ] = await Promise.all([
@@ -174,7 +176,7 @@ export function ActivitiesProvider({
       listActivitiesWithSchedule(db, userId),
       listLogsInRange(db, userId, yearStart, yearEnd),
       listDraftLogIds(db, userId),
-      listDailyCheckIns(db, userId),
+      listScheduledRestDays(db, userId),
       listResolutionsWithLinks(db, userId),
       listNotificationRules(db, userId),
     ]);
@@ -183,7 +185,7 @@ export function ActivitiesProvider({
     setActivities(acts);
     setLogs(loadedLogs);
     setDraftLogIds(loadedDraftIds);
-    setCheckIns(loadedCheckIns);
+    setRestDays(loadedRestDays);
     setResolutions(loadedResolutions);
     setReminders(loadedReminders);
     setLoading(false);
@@ -325,20 +327,34 @@ export function ActivitiesProvider({
     [refreshAll, refreshBootstrap, userId]
   );
 
-  const saveCheckIn = useCallback(
+  const saveRestDay = useCallback(
     async (input: {
-      checkInDate: string;
-      mood: DailyMood;
-      energy?: number;
+      restDate: string;
+      dayType: RestDayType;
       note?: string | null;
     }) => {
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
-      const saved = await upsertDailyCheckIn(db, userId, input, generateUuid);
+      const saved = await upsertScheduledRestDay(db, userId, input, generateUuid);
       await refreshAll();
       return saved;
     },
     [refreshAll, userId]
+  );
+
+  const removeRestDay = useCallback(
+    async (restDate: string) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      await deleteScheduledRestDay(db, userId, restDate);
+      await refreshAll();
+    },
+    [refreshAll, userId]
+  );
+
+  const restDates = useMemo(
+    () => new Set(restDays.map((r) => r.restDate)),
+    [restDays]
   );
 
   const fetchLogRevisions = useCallback(
@@ -509,7 +525,8 @@ export function ActivitiesProvider({
       activities,
       logs,
       draftLogIds,
-      checkIns,
+      restDays,
+      restDates,
       resolutions,
       reminders,
       refreshAll,
@@ -519,7 +536,8 @@ export function ActivitiesProvider({
       changeActivityStatus,
       removeActivity,
       logProgress,
-      saveCheckIn,
+      saveRestDay,
+      removeRestDay,
       fetchLogRevisions,
       addResolution,
       editResolution,
@@ -539,7 +557,8 @@ export function ActivitiesProvider({
       activities,
       logs,
       draftLogIds,
-      checkIns,
+      restDays,
+      restDates,
       resolutions,
       reminders,
       refreshAll,
@@ -549,7 +568,8 @@ export function ActivitiesProvider({
       changeActivityStatus,
       removeActivity,
       logProgress,
-      saveCheckIn,
+      saveRestDay,
+      removeRestDay,
       fetchLogRevisions,
       addResolution,
       editResolution,

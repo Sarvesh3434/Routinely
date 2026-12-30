@@ -8,6 +8,17 @@ import {
 import { parseLocalDate } from './heatmap';
 import { addDays, computePeriodProgress } from './scheduling';
 
+export type RestDayType = 'rest' | 'cheat';
+
+export interface ScheduledRestDay {
+  id: string;
+  userId: string;
+  restDate: string; // YYYY-MM-DD
+  dayType: RestDayType;
+  note: string | null;
+  updatedAt: string;
+}
+
 export type DailyMood = 'great' | 'good' | 'okay' | 'low' | 'rough';
 
 export interface DailyCheckIn {
