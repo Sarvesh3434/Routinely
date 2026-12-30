@@ -167,13 +167,31 @@ export function ActivityCard({
                   style={[
                     styles.stepBtn,
                     {
-                      backgroundColor: colors.accentSoft,
-                      borderColor: colors.accent,
+                      backgroundColor: progress.isCompleted
+                        ? colors.surfaceSubtle
+                        : colors.accentSoft,
+                      borderColor: progress.isCompleted
+                        ? colors.borderSubtle
+                        : colors.accent,
                     },
                   ]}
                 >
-                  <Plus size={16} color={colors.accent} />
-                  <Text style={[typography.caption, { color: colors.accent }]}>
+                  <Plus
+                    size={16}
+                    color={
+                      progress.isCompleted ? colors.textMuted : colors.accent
+                    }
+                  />
+                  <Text
+                    style={[
+                      typography.caption,
+                      {
+                        color: progress.isCompleted
+                          ? colors.textMuted
+                          : colors.accent,
+                      },
+                    ]}
+                  >
                     1
                   </Text>
                 </ScalePressable>
@@ -210,16 +228,17 @@ export function ActivityCard({
                   checkAnimatedStyle,
                   {
                     backgroundColor: progress.isCompleted
-                      ? colors.success
+                      ? colors.borderSubtle
                       : colors.surfaceSubtle,
                     borderColor: progress.isCompleted
-                      ? colors.success
+                      ? colors.border
                       : colors.border,
+                    opacity: progress.isCompleted ? 0.78 : 1,
                   },
                 ]}
               >
                 {progress.isCompleted ? (
-                  <Check size={20} color="#FFFFFF" />
+                  <Check size={20} color={colors.textMuted} />
                 ) : null}
               </Animated.View>
             </ScalePressable>
@@ -230,7 +249,7 @@ export function ActivityCard({
       <View style={styles.progressSection}>
         <AnimatedProgressBar
           percentage={progress.percentage}
-          color={progress.isCompleted ? colors.success : colors.accent}
+          color={progress.isCompleted ? colors.textMuted : colors.accent}
           trackColor={colors.surfaceSubtle}
           height={7}
         />
