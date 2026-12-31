@@ -1112,6 +1112,20 @@ test('resolution phases, step editing, reordering, log reassignment, and safe de
     const pendingOps = await listPendingSyncOperations(executor, userId);
     assert.ok(pendingOps.some((o) => o.entityType === 'resolution_phases'));
     assert.ok(pendingOps.some((o) => o.entityType === 'resolution_steps'));
+
+    // Soft-deleting the resolution also soft-deletes remaining steps/phases while preserving daily logs
+    const resDeleted = await softDeleteResolution(
+      executor,
+      userId,
+      res.resolution.id,
+      nextId
+    );
+    assert.equal(resDeleted, true);
+    assert.equal((await listResolutionSteps(executor, userId)).length, 0);
+    assert.equal((await listResolutionPhases(executor, userId)).length, 0);
+    const logsStillSafe = await listLogsInRange(executor, userId, '2026-12-20', '2026-12-20');
+    assert.equal(logsStillSafe.length, 1);
+    assert.equal(logsStillSafe[0].value, 2);
   } finally {
     close();
   }

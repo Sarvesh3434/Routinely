@@ -90,6 +90,7 @@ export default function ResolutionsScreen() {
     getProgressForResolution,
     getRoadmapTree,
     editResolution,
+    removeResolution,
     addResolutionPhase,
     editResolutionPhase,
     removeResolutionPhase,
@@ -613,21 +614,48 @@ export default function ResolutionsScreen() {
                         </Text>
                       ) : null}
                     </View>
-                    <ScalePressable
-                      scaleTo={0.92}
-                      onPress={() =>
-                        router.push(`/resolutions/${item.resolution.id}`)
-                      }
-                      style={[
-                        styles.editBtn,
-                        {
-                          backgroundColor: colors.surfaceSubtle,
-                          borderColor: colors.borderSubtle,
-                        },
-                      ]}
-                    >
-                      <Edit3 size={16} color={colors.textSecondary} />
-                    </ScalePressable>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                      <ScalePressable
+                        scaleTo={0.92}
+                        accessibilityLabel={`Edit ${item.resolution.title}`}
+                        onPress={() =>
+                          router.push(`/resolutions/${item.resolution.id}`)
+                        }
+                        style={[
+                          styles.editBtn,
+                          {
+                            backgroundColor: colors.surfaceSubtle,
+                            borderColor: colors.borderSubtle,
+                          },
+                        ]}
+                      >
+                        <Edit3 size={16} color={colors.textSecondary} />
+                      </ScalePressable>
+                      <ScalePressable
+                        scaleTo={0.92}
+                        accessibilityLabel={`Delete ${item.resolution.title}`}
+                        onPress={() =>
+                          confirmAction({
+                            title: 'Delete Resolution?',
+                            message: `Remove "${item.resolution.title}" and its roadmap phases/steps? Your daily habit logs will stay safe.`,
+                            confirmLabel: 'Delete',
+                            destructive: true,
+                            onConfirm: () => {
+                              void removeResolution(item.resolution.id);
+                            },
+                          })
+                        }
+                        style={[
+                          styles.editBtn,
+                          {
+                            backgroundColor: colors.surfaceSubtle,
+                            borderColor: colors.borderSubtle,
+                          },
+                        ]}
+                      >
+                        <Trash2 size={16} color={colors.danger} />
+                      </ScalePressable>
+                    </View>
                   </View>
 
                   <View style={styles.progressWrap}>

@@ -401,6 +401,78 @@ export async function softDeleteResolution(
       resolutionId,
       userId
     );
+
+    // Unlink any daily logs pinned to this resolution's roadmap steps without deleting logs.
+    await db.runAsync(
+      `UPDATE activity_logs
+       SET roadmap_step_id = NULL
+       WHERE user_id = ?
+         AND roadmap_step_id IN (
+           SELECT id FROM resolution_steps WHERE resolution_id = ? AND user_id = ?
+         )`,
+      userId,
+      resolutionId,
+      userId
+    );
+
+    const childSteps = await db.getAllAsync<{ id: string; version: number }>(
+      `SELECT id, version FROM resolution_steps
+       WHERE resolution_id = ? AND user_id = ? AND deleted_at IS NULL`,
+      resolutionId,
+      userId
+    );
+    for (const s of childSteps) {
+      const sv = s.version + 1;
+      await db.runAsync(
+        `UPDATE resolution_steps
+         SET deleted_at = ?, version = ?, updated_at = ?, sync_status = 'pending'
+         WHERE id = ? AND user_id = ?`,
+        now,
+        sv,
+        now,
+        s.id,
+        userId
+      );
+      await enqueueSyncOperation(db, {
+        userId,
+        entityType: 'resolution_steps',
+        entityId: s.id,
+        action: 'delete',
+        payload: { id: s.id, deletedAt: now, version: sv },
+        now,
+        generateId,
+      });
+    }
+
+    const childPhases = await db.getAllAsync<{ id: string; version: number }>(
+      `SELECT id, version FROM resolution_phases
+       WHERE resolution_id = ? AND user_id = ? AND deleted_at IS NULL`,
+      resolutionId,
+      userId
+    );
+    for (const p of childPhases) {
+      const pv = p.version + 1;
+      await db.runAsync(
+        `UPDATE resolution_phases
+         SET deleted_at = ?, version = ?, updated_at = ?, sync_status = 'pending'
+         WHERE id = ? AND user_id = ?`,
+        now,
+        pv,
+        now,
+        p.id,
+        userId
+      );
+      await enqueueSyncOperation(db, {
+        userId,
+        entityType: 'resolution_phases',
+        entityId: p.id,
+        action: 'delete',
+        payload: { id: p.id, deletedAt: now, version: pv },
+        now,
+        generateId,
+      });
+    }
+
     await enqueueSyncOperation(db, {
       userId,
       entityType: 'resolutions',
