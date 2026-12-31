@@ -2,6 +2,7 @@ import type {
   Activity,
   ActivityLog,
   Resolution,
+  ResolutionStep,
   RestDayType,
   ScheduledRestDay,
 } from '../types/domain';
@@ -63,9 +64,18 @@ export function computeMilestones(params: {
   items: SchedulableActivity[];
   logs: ActivityLog[];
   resolutions: Resolution[];
+  resolutionSteps?: ResolutionStep[];
+  restDays?: ScheduledRestDay[];
   todayStr: string;
 }): MilestoneBadge[] {
-  const { items, logs, resolutions, todayStr } = params;
+  const {
+    items,
+    logs,
+    resolutions,
+    resolutionSteps = [],
+    restDays = [],
+    todayStr,
+  } = params;
   const activeLogs = logs.filter((l) => !l.deletedAt);
   const logsByActivity = indexLogsByActivity(activeLogs);
   const streaks = calculateStreaks({ items, logs: activeLogs, todayStr });
@@ -73,7 +83,7 @@ export function computeMilestones(params: {
   const totalCompleted = activeLogs.filter((l) => l.isCompleted).length;
   const uniqueDates = Array.from(new Set(activeLogs.map((l) => l.logDate)));
 
-  let hasPerfectDay = false;
+  let perfectDaysCount = 0;
   for (const dateStr of uniqueDates) {
     if (dateStr > todayStr) continue;
     const summary = computeDaySummary({
@@ -83,13 +93,16 @@ export function computeMilestones(params: {
       todayStr,
     });
     if (summary.scheduledCount >= 2 && summary.completedCount === summary.scheduledCount) {
-      hasPerfectDay = true;
-      break;
+      perfectDaysCount += 1;
     }
   }
 
   const maxStreak = Math.max(streaks.currentStreak, streaks.longestStreak);
   const activeGoals = resolutions.filter((r) => !r.deletedAt).length;
+  const completedSteps = resolutionSteps.filter(
+    (s) => !s.deletedAt && s.isCompleted
+  ).length;
+  const activeRestDays = restDays.filter((r) => !r.deletedAt).length;
 
   return [
     {
@@ -117,12 +130,28 @@ export function computeMilestones(params: {
       unlocked: maxStreak >= 7,
     },
     {
+      id: 'streak_14',
+      title: 'Fortnight',
+      description: 'Reach a 14-day streak',
+      current: Math.min(maxStreak, 14),
+      target: 14,
+      unlocked: maxStreak >= 14,
+    },
+    {
       id: 'streak_30',
       title: 'Unstoppable',
       description: 'Reach a 30-day streak',
       current: Math.min(maxStreak, 30),
       target: 30,
       unlocked: maxStreak >= 30,
+    },
+    {
+      id: 'streak_100',
+      title: 'Legend',
+      description: 'Reach a 100-day streak',
+      current: Math.min(maxStreak, 100),
+      target: 100,
+      unlocked: maxStreak >= 100,
     },
     {
       id: 'completed_25',
@@ -133,6 +162,14 @@ export function computeMilestones(params: {
       unlocked: totalCompleted >= 25,
     },
     {
+      id: 'completed_50',
+      title: 'Half-Century',
+      description: 'Complete 50 tasks total',
+      current: Math.min(totalCompleted, 50),
+      target: 50,
+      unlocked: totalCompleted >= 50,
+    },
+    {
       id: 'completed_100',
       title: 'Centurion',
       description: 'Complete 100 tasks total',
@@ -141,12 +178,28 @@ export function computeMilestones(params: {
       unlocked: totalCompleted >= 100,
     },
     {
+      id: 'completed_250',
+      title: 'Habit Master',
+      description: 'Complete 250 tasks total',
+      current: Math.min(totalCompleted, 250),
+      target: 250,
+      unlocked: totalCompleted >= 250,
+    },
+    {
       id: 'perfect_day',
       title: 'Perfect Day',
       description: 'Finish every task on a day (2+)',
-      current: hasPerfectDay ? 1 : 0,
+      current: Math.min(perfectDaysCount, 1),
       target: 1,
-      unlocked: hasPerfectDay,
+      unlocked: perfectDaysCount >= 1,
+    },
+    {
+      id: 'perfect_week',
+      title: 'Golden Week',
+      description: 'Score 7 perfect days overall',
+      current: Math.min(perfectDaysCount, 7),
+      target: 7,
+      unlocked: perfectDaysCount >= 7,
     },
     {
       id: 'goal_setter',
@@ -155,6 +208,30 @@ export function computeMilestones(params: {
       current: Math.min(activeGoals, 1),
       target: 1,
       unlocked: activeGoals >= 1,
+    },
+    {
+      id: 'roadmap_first',
+      title: 'Step Cleared',
+      description: 'Finish your first roadmap step',
+      current: Math.min(completedSteps, 1),
+      target: 1,
+      unlocked: completedSteps >= 1,
+    },
+    {
+      id: 'roadmap_10',
+      title: 'Pathfinder',
+      description: 'Finish 10 roadmap steps',
+      current: Math.min(completedSteps, 10),
+      target: 10,
+      unlocked: completedSteps >= 10,
+    },
+    {
+      id: 'smart_recovery',
+      title: 'Smart Recovery',
+      description: 'Schedule a rest or cheat day',
+      current: Math.min(activeRestDays, 1),
+      target: 1,
+      unlocked: activeRestDays >= 1,
     },
   ];
 }

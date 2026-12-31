@@ -108,9 +108,11 @@ export default function AnalyticsScreen() {
         items: activities,
         logs,
         resolutions: resolutions.map((r) => r.resolution),
+        resolutionSteps,
+        restDays,
         todayStr,
       }),
-    [activities, logs, resolutions, todayStr]
+    [activities, logs, resolutionSteps, resolutions, restDays, todayStr]
   );
 
   const unlockedCount = useMemo(

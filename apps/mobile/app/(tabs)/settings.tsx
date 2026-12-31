@@ -15,11 +15,13 @@ import {
   ShieldCheck,
   Smartphone,
   Sun,
+  Trash2,
   Wifi,
   WifiOff,
 } from 'lucide-react-native';
 import type { AccentTheme, ThemeMode } from '@routinely/shared';
 import { Card, ColorPalettePicker, ScreenContainer } from '../../src/components';
+import { getDatabaseContext } from '../../src/database';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { useAppBootstrap } from '../../src/hooks/AppBootstrapContext';
 import { useAuth } from '../../src/hooks/AuthContext';
@@ -36,7 +38,7 @@ import {
   buildLogsCsv,
   exportAndShareTextFile,
 } from '../../src/utils/exportData';
-import { showNotice } from '../../src/utils/alerts';
+import { confirmAction, showNotice } from '../../src/utils/alerts';
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: typeof Sun }[] = [
   { value: 'system', label: 'System', Icon: Smartphone },
@@ -57,8 +59,9 @@ export default function SettingsScreen() {
     saveDisplayName,
   } = useAppBootstrap();
   const { hasSessionTokens, signOut } = useAuth();
-  const { activities, categories, logs, resolutions, reminders } =
+  const { activities, categories, logs, resolutions, reminders, refreshAll } =
     useActivities();
+  const { refresh: refreshBootstrap } = useAppBootstrap();
   const {
     isOnline,
     isSyncing,
@@ -132,6 +135,50 @@ export default function SettingsScreen() {
 
   const isSignedInCloud = Boolean(profile && !profile.isLocalOnly);
   const activeRemindersCount = reminders.filter((r) => r.enabled).length;
+
+  const handleResetLocalData = () => {
+    if (!userId) return;
+    confirmAction({
+      title: 'Delete All Local Data?',
+      message:
+        'This permanently clears your activities, logs, roadmaps, rest days, reminders, and pending sync queue from this device/browser.',
+      confirmLabel: 'Delete All',
+      destructive: true,
+      onConfirm: () => {
+        void (async () => {
+          const { db } = await getDatabaseContext();
+          const tablesToClear = [
+            'activity_log_revisions',
+            'activity_logs',
+            'activity_target_history',
+            'activity_schedules',
+            'resolution_activities',
+            'resolution_steps',
+            'resolution_phases',
+            'resolutions',
+            'notifications',
+            'activities',
+            'scheduled_rest_days',
+            'daily_checkins',
+            'sync_operations',
+          ];
+          await db.withTransactionAsync(async () => {
+            for (const table of tablesToClear) {
+              await db.runAsync(`DELETE FROM ${table} WHERE user_id = ?`, userId);
+            }
+            await db.runAsync(
+              `UPDATE sync_metadata
+               SET last_synced_at = NULL, last_sync_attempt_at = NULL, last_sync_error = NULL
+               WHERE user_id = ?`,
+              userId
+            );
+          });
+          await Promise.all([refreshAll(), refreshBootstrap()]);
+          showNotice('Cleared', 'All local test data has been deleted.');
+        })();
+      },
+    });
+  };
 
   return (
     <ScreenContainer>
@@ -547,6 +594,23 @@ export default function SettingsScreen() {
             ) : null}
           </View>
         </View>
+        <Pressable
+          onPress={handleResetLocalData}
+          style={[
+            styles.outlineBtn,
+            {
+              marginTop: spacing.md,
+              borderColor: colors.danger,
+              backgroundColor: colors.surfaceSubtle,
+              justifyContent: 'center',
+            },
+          ]}
+        >
+          <Trash2 size={15} color={colors.danger} />
+          <Text style={[typography.caption, { color: colors.danger }]}>
+            Clear All Local Test Data
+          </Text>
+        </Pressable>
       </Card>
     </ScreenContainer>
   );

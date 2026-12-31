@@ -97,15 +97,63 @@ test('computeMilestones unlocks streak, total, perfect day, and goal badges from
     ],
     logs,
     resolutions,
+    resolutionSteps: [
+      {
+        id: 'step-1',
+        userId: 'u1',
+        resolutionId: 'r1',
+        phaseId: null,
+        title: 'Week 1',
+        targetLabel: 'Week 1',
+        mode: 'checkbox',
+        targetValue: 1,
+        targetUnit: 'done',
+        startDate: null,
+        dueDate: null,
+        notes: null,
+        resourceUrl: null,
+        isCompleted: true,
+        completedAt: '2026-12-30T10:00:00Z',
+        sortOrder: 0,
+        version: 1,
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-30T10:00:00Z',
+        deletedAt: null,
+        syncStatus: 'pending',
+      },
+    ],
+    restDays: [
+      {
+        id: 'rest-1',
+        userId: 'u1',
+        restDate: '2026-12-31',
+        dayType: 'rest',
+        note: 'Recovery',
+        version: 1,
+        createdAt: '2026-12-30T00:00:00Z',
+        updatedAt: '2026-12-30T00:00:00Z',
+        deletedAt: null,
+        syncStatus: 'pending',
+      },
+    ],
     todayStr: '2026-12-30',
   });
 
   const byId = new Map(badges.map((b) => [b.id, b]));
+  assert.equal(badges.length, 16);
   assert.equal(byId.get('first_step')?.unlocked, true);
   assert.equal(byId.get('streak_3')?.unlocked, true);
   assert.equal(byId.get('streak_7')?.unlocked, false);
+  assert.equal(byId.get('streak_14')?.unlocked, false);
+  assert.equal(byId.get('streak_100')?.unlocked, false);
+  assert.equal(byId.get('completed_50')?.unlocked, false);
+  assert.equal(byId.get('completed_250')?.unlocked, false);
   assert.equal(byId.get('perfect_day')?.unlocked, true);
+  assert.equal(byId.get('perfect_week')?.unlocked, false);
   assert.equal(byId.get('goal_setter')?.unlocked, true);
+  assert.equal(byId.get('roadmap_first')?.unlocked, true);
+  assert.equal(byId.get('roadmap_10')?.unlocked, false);
+  assert.equal(byId.get('smart_recovery')?.unlocked, true);
 });
 
 test('computeWeeklyCoachSummary reports completion percentage, best day, and tip', () => {
