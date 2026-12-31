@@ -166,10 +166,11 @@ export function AppBootstrapProvider({
     async (hex: string | null) => {
       if (!userId) return;
       const { db } = await getDatabaseContext();
-      await updateCustomAccentHex(db, userId, hex);
+      await updateCustomAccentHex(db, userId, hex, generateUuid);
       setCustomAccentHex(hex);
+      await refresh();
     },
-    [userId]
+    [refresh, userId]
   );
 
   const saveDisplayName = useCallback(

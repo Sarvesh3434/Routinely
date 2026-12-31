@@ -144,6 +144,10 @@ export class PrismaSyncRepository implements SyncRepository {
               userId,
               themeMode: String(p.themeMode ?? 'system'),
               accentTheme: String(p.accentTheme ?? 'ocean'),
+              customAccentHex:
+                typeof p.customAccentHex === 'string'
+                  ? p.customAccentHex
+                  : null,
               weekStartsOn: Number(p.weekStartsOn ?? 1),
               dailyReminderEnabled: Boolean(p.dailyReminderEnabled),
               dailyReminderTime:
@@ -157,6 +161,10 @@ export class PrismaSyncRepository implements SyncRepository {
             update: {
               themeMode: String(p.themeMode ?? 'system'),
               accentTheme: String(p.accentTheme ?? 'ocean'),
+              customAccentHex:
+                typeof p.customAccentHex === 'string'
+                  ? p.customAccentHex
+                  : null,
               weekStartsOn: Number(p.weekStartsOn ?? 1),
               dailyReminderEnabled: Boolean(p.dailyReminderEnabled),
               dailyReminderTime:
@@ -371,6 +379,8 @@ export class PrismaSyncRepository implements SyncRepository {
               id: op.entityId,
               userId,
               activityId,
+              roadmapStepId:
+                typeof p.roadmapStepId === 'string' ? p.roadmapStepId : null,
               logDate,
               value: Number(p.value ?? 0),
               targetValueSnapshot: Number(p.targetValueSnapshot ?? 1),
@@ -381,6 +391,12 @@ export class PrismaSyncRepository implements SyncRepository {
               deletedAt: toNullableDate(p.deletedAt),
             },
             update: {
+              roadmapStepId:
+                p.roadmapStepId === null
+                  ? null
+                  : typeof p.roadmapStepId === 'string'
+                    ? p.roadmapStepId
+                    : undefined,
               value: Number(p.value ?? 0),
               isCompleted: Boolean(p.isCompleted),
               note: typeof p.note === 'string' ? p.note : null,
@@ -453,6 +469,134 @@ export class PrismaSyncRepository implements SyncRepository {
               targetUnit: String(p.targetUnit ?? '%'),
               currentValue: Number(p.currentValue ?? 0),
               status: String(p.status ?? 'active'),
+              version: incomingVersion,
+              deletedAt: toNullableDate(p.deletedAt),
+            },
+          });
+          return this.appliedResult(op, saved.version);
+        }
+
+        case 'resolution_phases': {
+          const existing = await this.prisma.resolutionPhase.findUnique({
+            where: { id: op.entityId },
+          });
+          if (existing && existing.userId !== userId) {
+            return this.forbiddenResult(op);
+          }
+          if (existing && incomingVersion <= existing.version) {
+            return this.conflictResult(op, existing.version, existing);
+          }
+          const saved = await this.prisma.resolutionPhase.upsert({
+            where: { id: op.entityId },
+            create: {
+              id: op.entityId,
+              userId,
+              resolutionId: String(p.resolutionId),
+              title: String(p.title ?? 'Phase'),
+              targetLabel:
+                typeof p.targetLabel === 'string' ? p.targetLabel : null,
+              startDate: typeof p.startDate === 'string' ? p.startDate : null,
+              dueDate: typeof p.dueDate === 'string' ? p.dueDate : null,
+              sortOrder: Number(p.sortOrder ?? 0),
+              version: incomingVersion,
+              deletedAt: toNullableDate(p.deletedAt),
+            },
+            update: {
+              title: String(p.title ?? 'Phase'),
+              targetLabel:
+                typeof p.targetLabel === 'string' ? p.targetLabel : null,
+              startDate: typeof p.startDate === 'string' ? p.startDate : null,
+              dueDate: typeof p.dueDate === 'string' ? p.dueDate : null,
+              sortOrder: Number(p.sortOrder ?? 0),
+              version: incomingVersion,
+              deletedAt: toNullableDate(p.deletedAt),
+            },
+          });
+          return this.appliedResult(op, saved.version);
+        }
+
+        case 'resolution_steps': {
+          const existing = await this.prisma.resolutionStep.findUnique({
+            where: { id: op.entityId },
+          });
+          if (existing && existing.userId !== userId) {
+            return this.forbiddenResult(op);
+          }
+          if (existing && incomingVersion <= existing.version) {
+            return this.conflictResult(op, existing.version, existing);
+          }
+          const saved = await this.prisma.resolutionStep.upsert({
+            where: { id: op.entityId },
+            create: {
+              id: op.entityId,
+              userId,
+              resolutionId: String(p.resolutionId),
+              phaseId: typeof p.phaseId === 'string' ? p.phaseId : null,
+              title: String(p.title ?? 'Step'),
+              targetLabel:
+                typeof p.targetLabel === 'string' ? p.targetLabel : null,
+              mode: p.mode === 'checkbox' ? 'checkbox' : 'numeric',
+              targetValue: Number(p.targetValue ?? 1),
+              targetUnit: String(p.targetUnit ?? 'hrs'),
+              startDate: typeof p.startDate === 'string' ? p.startDate : null,
+              dueDate: typeof p.dueDate === 'string' ? p.dueDate : null,
+              notes: typeof p.notes === 'string' ? p.notes : null,
+              resourceUrl:
+                typeof p.resourceUrl === 'string' ? p.resourceUrl : null,
+              isCompleted: Boolean(p.isCompleted),
+              completedAt: toNullableDate(p.completedAt),
+              sortOrder: Number(p.sortOrder ?? 0),
+              version: incomingVersion,
+              deletedAt: toNullableDate(p.deletedAt),
+            },
+            update: {
+              phaseId: typeof p.phaseId === 'string' ? p.phaseId : null,
+              title: String(p.title ?? 'Step'),
+              targetLabel:
+                typeof p.targetLabel === 'string' ? p.targetLabel : null,
+              mode: p.mode === 'checkbox' ? 'checkbox' : 'numeric',
+              targetValue: Number(p.targetValue ?? 1),
+              targetUnit: String(p.targetUnit ?? 'hrs'),
+              startDate: typeof p.startDate === 'string' ? p.startDate : null,
+              dueDate: typeof p.dueDate === 'string' ? p.dueDate : null,
+              notes: typeof p.notes === 'string' ? p.notes : null,
+              resourceUrl:
+                typeof p.resourceUrl === 'string' ? p.resourceUrl : null,
+              isCompleted: Boolean(p.isCompleted),
+              completedAt: toNullableDate(p.completedAt),
+              sortOrder: Number(p.sortOrder ?? 0),
+              version: incomingVersion,
+              deletedAt: toNullableDate(p.deletedAt),
+            },
+          });
+          return this.appliedResult(op, saved.version);
+        }
+
+        case 'scheduled_rest_days': {
+          const restDate = String(p.restDate);
+          const existing = await this.prisma.scheduledRestDay.findUnique({
+            where: { id: op.entityId },
+          });
+          if (existing && existing.userId !== userId) {
+            return this.forbiddenResult(op);
+          }
+          if (existing && incomingVersion <= existing.version) {
+            return this.conflictResult(op, existing.version, existing);
+          }
+          const saved = await this.prisma.scheduledRestDay.upsert({
+            where: { userId_restDate: { userId, restDate } },
+            create: {
+              id: op.entityId,
+              userId,
+              restDate,
+              dayType: p.dayType === 'cheat' ? 'cheat' : 'rest',
+              note: typeof p.note === 'string' ? p.note : null,
+              version: incomingVersion,
+              deletedAt: toNullableDate(p.deletedAt),
+            },
+            update: {
+              dayType: p.dayType === 'cheat' ? 'cheat' : 'rest',
+              note: typeof p.note === 'string' ? p.note : null,
               version: incomingVersion,
               deletedAt: toNullableDate(p.deletedAt),
             },
@@ -558,8 +702,11 @@ export class PrismaSyncRepository implements SyncRepository {
       activity_logs: this.prisma.activityLog,
       activity_log_revisions: this.prisma.activityLogRevision,
       resolutions: this.prisma.resolution,
+      resolution_phases: this.prisma.resolutionPhase,
+      resolution_steps: this.prisma.resolutionStep,
       resolution_activities: this.prisma.resolutionActivity,
       notifications: this.prisma.notificationRule,
+      scheduled_rest_days: this.prisma.scheduledRestDay,
     } as const;
 
     const delegate = modelMap[op.entityType] as unknown as {
@@ -650,6 +797,8 @@ export class PrismaSyncRepository implements SyncRepository {
       userSettings,
       categories,
       resolutions,
+      resolutionPhases,
+      resolutionSteps,
       activities,
       activitySchedules,
       activityTargetHistory,
@@ -657,10 +806,13 @@ export class PrismaSyncRepository implements SyncRepository {
       activityLogs,
       activityLogRevisions,
       notifications,
+      scheduledRestDays,
     ] = await Promise.all([
       this.prisma.userSettings.findMany({ where }),
       this.prisma.category.findMany({ where }),
       this.prisma.resolution.findMany({ where }),
+      this.prisma.resolutionPhase.findMany({ where }),
+      this.prisma.resolutionStep.findMany({ where }),
       this.prisma.activity.findMany({ where }),
       this.prisma.activitySchedule.findMany({ where }),
       this.prisma.activityTargetHistory.findMany({ where }),
@@ -668,12 +820,15 @@ export class PrismaSyncRepository implements SyncRepository {
       this.prisma.activityLog.findMany({ where }),
       this.prisma.activityLogRevision.findMany({ where }),
       this.prisma.notificationRule.findMany({ where }),
+      this.prisma.scheduledRestDay.findMany({ where }),
     ]);
 
     const rawByType: Record<SyncEntityType, Record<string, unknown>[]> = {
       user_settings: userSettings.map(serializeRecord),
       categories: categories.map(serializeRecord),
       resolutions: resolutions.map(serializeRecord),
+      resolution_phases: resolutionPhases.map(serializeRecord),
+      resolution_steps: resolutionSteps.map(serializeRecord),
       activities: activities.map(serializeRecord),
       activity_schedules: activitySchedules.map(serializeRecord),
       activity_target_history: activityTargetHistory.map(serializeRecord),
@@ -681,6 +836,7 @@ export class PrismaSyncRepository implements SyncRepository {
       activity_logs: activityLogs.map(serializeRecord),
       activity_log_revisions: activityLogRevisions.map(serializeRecord),
       notifications: notifications.map(serializeRecord),
+      scheduled_rest_days: scheduledRestDays.map(serializeRecord),
     };
 
     const ordered = {} as Record<SyncEntityType, Record<string, unknown>[]>;

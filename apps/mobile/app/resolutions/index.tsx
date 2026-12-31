@@ -1,15 +1,39 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
   Edit3,
-  ListChecks,
+  FolderPlus,
+  LayoutTemplate,
+  Link2,
   Plus,
   Target,
   Trash2,
 } from 'lucide-react-native';
-import { toLocalDateString, type ResolutionStep } from '@routinely/shared';
+import {
+  ROADMAP_TEMPLATES,
+  toLocalDateString,
+  type ResolutionPhase,
+  type ResolutionRoadmapTree,
+  type ResolutionStep,
+  type RoadmapPaceStatus,
+  type RoadmapStepMode,
+  type RoadmapStepRollup,
+} from '@routinely/shared';
 import {
   AnimatedProgressBar,
   Card,
@@ -21,385 +45,599 @@ import { useActivities } from '../../src/hooks/ActivitiesContext';
 import { radius, spacing, typography, useTheme } from '../../src/theme';
 import { confirmAction } from '../../src/utils/alerts';
 
-function ResolutionRoadmapSection({
-  resolutionId,
-  steps,
-  onAddStep,
-  onToggleStep,
-  onDeleteStep,
-}: {
-  resolutionId: string;
-  steps: ResolutionStep[];
-  onAddStep: (input: {
-    resolutionId: string;
-    title: string;
-    targetLabel?: string | null;
-  }) => Promise<unknown>;
-  onToggleStep: (stepId: string, isCompleted: boolean) => Promise<void>;
-  onDeleteStep: (stepId: string) => Promise<void>;
-}) {
-  const { colors } = useTheme();
-  const [titleDraft, setTitleDraft] = useState('');
-  const [weekDraft, setWeekDraft] = useState('');
-  const [adding, setAdding] = useState(false);
+function getPaceColors(
+  pace: RoadmapPaceStatus,
+  colors: ReturnType<typeof useTheme>['colors']
+): { bg: string; fg: string } | null {
+  switch (pace) {
+    case 'ahead':
+    case 'completed':
+      return { bg: colors.accentSoft, fg: colors.success };
+    case 'on_track':
+      return { bg: colors.accentSoft, fg: colors.accent };
+    case 'behind':
+      return { bg: colors.surfaceSubtle, fg: colors.warning };
+    case 'overdue':
+      return { bg: colors.surfaceSubtle, fg: colors.danger };
+    default:
+      return null;
+  }
+}
 
-  const handleAdd = async () => {
-    const trimmed = titleDraft.trim();
-    if (!trimmed) return;
-    setAdding(true);
+interface PhaseModalState {
+  resolutionId: string;
+  phase: ResolutionPhase | null; // null = creating
+}
+
+interface StepModalState {
+  resolutionId: string;
+  phases: ResolutionPhase[];
+  step: ResolutionStep | null; // null = creating
+  defaultPhaseId: string | null;
+  loggedValue: number;
+}
+
+interface BulkModalState {
+  resolutionId: string;
+  phases: ResolutionPhase[];
+}
+
+export default function ResolutionsScreen() {
+  const { colors } = useTheme();
+  const {
+    resolutions,
+    activities,
+    getProgressForResolution,
+    getRoadmapTree,
+    editResolution,
+    addResolutionPhase,
+    editResolutionPhase,
+    removeResolutionPhase,
+    reorderPhases,
+    addResolutionStep,
+    editResolutionStep,
+    setResolutionStepCompleted,
+    removeResolutionStep,
+    reorderSteps,
+    applyRoadmapTemplate,
+    bulkAddStepsFromText,
+  } = useActivities();
+
+  const todayStr = useMemo(() => toLocalDateString(new Date()), []);
+  const activityById = useMemo(
+    () => new Map(activities.map((a) => [a.activity.id, a.activity])),
+    [activities]
+  );
+
+  const [collapsedPhases, setCollapsedPhases] = useState<Record<string, boolean>>({});
+  const [phaseModal, setPhaseModal] = useState<PhaseModalState | null>(null);
+  const [phaseTitle, setPhaseTitle] = useState('');
+  const [phaseLabel, setPhaseLabel] = useState('');
+  const [phaseStart, setPhaseStart] = useState('');
+  const [phaseDue, setPhaseDue] = useState('');
+
+  const [stepModal, setStepModal] = useState<StepModalState | null>(null);
+  const [stepTitle, setStepTitle] = useState('');
+  const [stepLabel, setStepLabel] = useState('');
+  const [stepPhaseId, setStepPhaseId] = useState<string | null>(null);
+  const [stepMode, setStepMode] = useState<RoadmapStepMode>('numeric');
+  const [stepTarget, setStepTarget] = useState('5');
+  const [stepUnit, setStepUnit] = useState('hrs');
+  const [stepStart, setStepStart] = useState('');
+  const [stepDue, setStepDue] = useState('');
+  const [stepNotes, setStepNotes] = useState('');
+  const [stepUrl, setStepUrl] = useState('');
+
+  const [templateResolutionId, setTemplateResolutionId] = useState<string | null>(null);
+  const [bulkModal, setBulkModal] = useState<BulkModalState | null>(null);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkPhaseId, setBulkPhaseId] = useState<string | null>(null);
+  const [bulkUnit, setBulkUnit] = useState('hrs');
+  const [saving, setSaving] = useState(false);
+
+  const openPhaseEditor = (resolutionId: string, phase: ResolutionPhase | null) => {
+    setPhaseModal({ resolutionId, phase });
+    setPhaseTitle(phase?.title ?? '');
+    setPhaseLabel(phase?.targetLabel ?? '');
+    setPhaseStart(phase?.startDate ?? '');
+    setPhaseDue(phase?.dueDate ?? '');
+  };
+
+  const openStepEditor = (params: StepModalState) => {
+    setStepModal(params);
+    setStepTitle(params.step?.title ?? '');
+    setStepLabel(params.step?.targetLabel ?? '');
+    setStepPhaseId(params.step ? params.step.phaseId : params.defaultPhaseId);
+    setStepMode(params.step?.mode ?? 'numeric');
+    setStepTarget(String(params.step?.targetValue ?? 5));
+    setStepUnit(params.step?.targetUnit ?? 'hrs');
+    setStepStart(params.step?.startDate ?? '');
+    setStepDue(params.step?.dueDate ?? '');
+    setStepNotes(params.step?.notes ?? '');
+    setStepUrl(params.step?.resourceUrl ?? '');
+  };
+
+  const savePhaseModal = async () => {
+    if (!phaseModal || !phaseTitle.trim()) return;
+    setSaving(true);
     try {
-      await onAddStep({
-        resolutionId,
-        title: trimmed,
-        targetLabel: weekDraft.trim() ? weekDraft.trim() : null,
-      });
-      setTitleDraft('');
-      setWeekDraft('');
+      if (phaseModal.phase) {
+        await editResolutionPhase(phaseModal.phase.id, {
+          title: phaseTitle.trim(),
+          targetLabel: phaseLabel.trim() || null,
+          startDate: phaseStart.trim() || null,
+          dueDate: phaseDue.trim() || null,
+        });
+      } else {
+        await addResolutionPhase({
+          resolutionId: phaseModal.resolutionId,
+          title: phaseTitle.trim(),
+          targetLabel: phaseLabel.trim() || null,
+          startDate: phaseStart.trim() || null,
+          dueDate: phaseDue.trim() || null,
+        });
+      }
+      setPhaseModal(null);
     } finally {
-      setAdding(false);
+      setSaving(false);
     }
   };
 
-  const completedCount = steps.filter((s) => s.isCompleted).length;
-  const nextStep = steps.find((s) => !s.isCompleted) ?? null;
+  const saveStepModal = async () => {
+    if (!stepModal || !stepTitle.trim()) return;
+    const parsedTarget = Math.max(0.25, Number(stepTarget) || 1);
+    setSaving(true);
+    try {
+      if (stepModal.step) {
+        await editResolutionStep(stepModal.step.id, {
+          phaseId: stepPhaseId,
+          title: stepTitle.trim(),
+          targetLabel: stepLabel.trim() || null,
+          mode: stepMode,
+          targetValue: stepMode === 'checkbox' ? 1 : parsedTarget,
+          targetUnit:
+            stepMode === 'checkbox' ? 'done' : stepUnit.trim() || 'hrs',
+          startDate: stepStart.trim() || null,
+          dueDate: stepDue.trim() || null,
+          notes: stepNotes.trim() || null,
+          resourceUrl: stepUrl.trim() || null,
+        });
+      } else {
+        await addResolutionStep({
+          resolutionId: stepModal.resolutionId,
+          phaseId: stepPhaseId,
+          title: stepTitle.trim(),
+          targetLabel: stepLabel.trim() || null,
+          mode: stepMode,
+          targetValue: stepMode === 'checkbox' ? 1 : parsedTarget,
+          targetUnit:
+            stepMode === 'checkbox' ? 'done' : stepUnit.trim() || 'hrs',
+          startDate: stepStart.trim() || null,
+          dueDate: stepDue.trim() || null,
+          notes: stepNotes.trim() || null,
+          resourceUrl: stepUrl.trim() || null,
+        });
+      }
+      setStepModal(null);
+    } finally {
+      setSaving(false);
+    }
+  };
 
-  return (
-    <View
-      style={[
-        styles.roadmapWrap,
-        { borderTopColor: colors.borderSubtle },
-      ]}
-    >
-      <View style={styles.roadmapHeader}>
-        <View style={styles.roadmapTitleRow}>
-          <ListChecks size={15} color={colors.accent} />
-          <Text style={[typography.micro, { color: colors.textSecondary }]}>
-            Roadmap Mini-Tasks
-            {steps.length > 0 ? ` (${completedCount}/${steps.length})` : ''}
-          </Text>
-        </View>
-        {nextStep ? (
-          <Text
-            numberOfLines={1}
-            style={[typography.micro, { color: colors.accent, maxWidth: '52%' }]}
-          >
-            Next: {nextStep.title}
-          </Text>
-        ) : steps.length > 0 ? (
-          <Text style={[typography.micro, { color: colors.success }]}>
-            All steps complete!
-          </Text>
-        ) : null}
-      </View>
+  const handleCarryOver = async () => {
+    if (!stepModal?.step) return;
+    const s = stepModal.step;
+    const remaining = Math.max(
+      0,
+      Number((s.targetValue - stepModal.loggedValue).toFixed(2))
+    );
+    if (remaining <= 0) return;
+    setSaving(true);
+    try {
+      await editResolutionStep(s.id, {
+        targetValue: Math.max(0.25, stepModal.loggedValue || s.targetValue),
+        isCompleted: true,
+      });
+      await addResolutionStep({
+        resolutionId: s.resolutionId,
+        phaseId: s.phaseId,
+        title: `${s.title} (Carryover)`,
+        targetLabel: 'Next week',
+        mode: 'numeric',
+        targetValue: remaining,
+        targetUnit: s.targetUnit,
+      });
+      setStepModal(null);
+    } finally {
+      setSaving(false);
+    }
+  };
 
-      {steps.length > 0 ? (
-        <View style={styles.stepList}>
-          {steps.map((step) => (
-            <View
-              key={step.id}
-              style={[
-                styles.stepRow,
-                {
-                  backgroundColor: step.isCompleted
-                    ? colors.surfaceSubtle
+  const handleBulkImport = async () => {
+    if (!bulkModal || !bulkText.trim()) return;
+    setSaving(true);
+    try {
+      await bulkAddStepsFromText({
+        resolutionId: bulkModal.resolutionId,
+        phaseId: bulkPhaseId,
+        rawText: bulkText,
+        defaultUnit: bulkUnit.trim() || 'hrs',
+      });
+      setBulkText('');
+      setBulkModal(null);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const togglePhaseCollapse = (phaseId: string) => {
+    setCollapsedPhases((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
+  };
+
+  const movePhase = async (
+    phases: ResolutionPhase[],
+    idx: number,
+    delta: -1 | 1
+  ) => {
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= phases.length) return;
+    const copy = [...phases];
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(nextIdx, 0, moved);
+    await reorderPhases(copy.map((p) => p.id));
+  };
+
+  const moveStep = async (
+    steps: ResolutionStep[],
+    idx: number,
+    delta: -1 | 1
+  ) => {
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= steps.length) return;
+    const copy = [...steps];
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(nextIdx, 0, moved);
+    await reorderSteps(copy.map((s) => s.id));
+  };
+
+  const renderStepRow = (
+    rollup: RoadmapStepRollup,
+    idx: number,
+    siblings: RoadmapStepRollup[],
+    tree: ResolutionRoadmapTree,
+    resolutionId: string,
+    phases: ResolutionPhase[]
+  ) => {
+    const { step } = rollup;
+    const isFocus = tree.activeFocusStep?.step.id === step.id;
+    const paceColors = getPaceColors(rollup.pace, colors);
+    const done = rollup.isEffectivelyComplete;
+
+    return (
+      <View key={step.id} style={styles.timelineRow}>
+        <View style={styles.timelineRail}>
+          <View
+            style={[
+              styles.timelineNode,
+              {
+                backgroundColor: done
+                  ? colors.borderSubtle
+                  : isFocus
+                    ? colors.accent
                     : colors.surface,
-                  borderColor: colors.borderSubtle,
-                  opacity: step.isCompleted ? 0.7 : 1,
+                borderColor: done
+                  ? colors.border
+                  : isFocus
+                    ? colors.accent
+                    : colors.border,
+              },
+            ]}
+          />
+          {idx < siblings.length - 1 ? (
+            <View
+              style={[
+                styles.timelineLine,
+                { backgroundColor: colors.borderSubtle },
+              ]}
+            />
+          ) : null}
+        </View>
+
+        <View
+          style={[
+            styles.stepCard,
+            {
+              backgroundColor: done
+                ? colors.surfaceSubtle
+                : isFocus
+                  ? colors.surface
+                  : colors.surface,
+              borderColor: isFocus ? colors.accent : colors.borderSubtle,
+              opacity: done ? 0.72 : 1,
+            },
+          ]}
+        >
+          <View style={styles.stepTop}>
+            <ScalePressable
+              scaleTo={0.88}
+              onPress={() =>
+                void setResolutionStepCompleted(step.id, !step.isCompleted)
+              }
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: step.isCompleted || done }}
+              style={[
+                styles.stepCheck,
+                {
+                  backgroundColor: done
+                    ? colors.borderSubtle
+                    : colors.surfaceSubtle,
+                  borderColor: colors.border,
                 },
               ]}
             >
-              <ScalePressable
-                scaleTo={0.88}
-                onPress={() => void onToggleStep(step.id, !step.isCompleted)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: step.isCompleted }}
-                style={[
-                  styles.stepCheck,
-                  {
-                    backgroundColor: step.isCompleted
-                      ? colors.borderSubtle
-                      : colors.surfaceSubtle,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                {step.isCompleted ? (
-                  <Check size={13} color={colors.textMuted} />
-                ) : null}
-              </ScalePressable>
+              {done ? <Check size={13} color={colors.textMuted} /> : null}
+            </ScalePressable>
 
-              <View style={styles.stepBody}>
+            <View style={styles.stepBody}>
+              <View style={styles.stepTitleLine}>
                 <Text
                   style={[
                     typography.caption,
                     {
-                      color: step.isCompleted
-                        ? colors.textMuted
-                        : colors.textPrimary,
-                      textDecorationLine: step.isCompleted
-                        ? 'line-through'
-                        : 'none',
+                      color: done ? colors.textMuted : colors.textPrimary,
+                      fontWeight: isFocus ? '700' : '600',
+                      textDecorationLine: done ? 'line-through' : 'none',
+                      flexShrink: 1,
                     },
                   ]}
                 >
                   {step.title}
                 </Text>
-                {step.targetLabel ? (
-                  <Text
+                {isFocus ? (
+                  <View
                     style={[
-                      typography.micro,
-                      { color: colors.textMuted },
+                      styles.microBadge,
+                      { backgroundColor: colors.accentSoft },
                     ]}
                   >
-                    {step.targetLabel}
-                    {step.isCompleted && step.completedAt
-                      ? ` · Done ${step.completedAt.slice(0, 10)}`
-                      : ''}
-                  </Text>
-                ) : step.isCompleted && step.completedAt ? (
-                  <Text style={[typography.micro, { color: colors.textMuted }]}>
-                    Done {step.completedAt.slice(0, 10)}
-                  </Text>
+                    <Text style={[typography.micro, { color: colors.accent }]}>
+                      FOCUS
+                    </Text>
+                  </View>
                 ) : null}
               </View>
 
+              <View style={styles.stepMetaRow}>
+                {step.targetLabel ? (
+                  <Text style={[typography.micro, { color: colors.textMuted }]}>
+                    {step.targetLabel}
+                  </Text>
+                ) : null}
+                {step.dueDate ? (
+                  <Text style={[typography.micro, { color: colors.textMuted }]}>
+                    Due {step.dueDate}
+                  </Text>
+                ) : null}
+                {paceColors && rollup.paceLabel && !done ? (
+                  <View
+                    style={[
+                      styles.microBadge,
+                      { backgroundColor: paceColors.bg },
+                    ]}
+                  >
+                    <Text style={[typography.micro, { color: paceColors.fg }]}>
+                      {rollup.paceLabel}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {step.mode === 'numeric' ? (
+                <View style={styles.stepBarWrap}>
+                  <AnimatedProgressBar
+                    percentage={rollup.percentage}
+                    color={done ? colors.textMuted : colors.accent}
+                    trackColor={colors.surfaceSubtle}
+                    height={5}
+                    style={{ flex: 1 }}
+                  />
+                  <Text
+                    style={[
+                      typography.micro,
+                      { color: done ? colors.textMuted : colors.textSecondary },
+                    ]}
+                  >
+                    {rollup.loggedValue}/{rollup.effectiveTarget} {step.targetUnit} ·{' '}
+                    {rollup.percentage}%
+                  </Text>
+                </View>
+              ) : null}
+
+              {step.notes ? (
+                <Text
+                  numberOfLines={2}
+                  style={[typography.micro, { color: colors.textSecondary, marginTop: 2 }]}
+                >
+                  {step.notes}
+                </Text>
+              ) : null}
+
+              {step.resourceUrl ? (
+                <View style={styles.urlRow}>
+                  <Link2 size={11} color={colors.accent} />
+                  <Text
+                    numberOfLines={1}
+                    style={[typography.micro, { color: colors.accent, flex: 1 }]}
+                  >
+                    {step.resourceUrl}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            <View style={styles.stepActions}>
               <ScalePressable
-                scaleTo={0.88}
-                onPress={() => void onDeleteStep(step.id)}
-                accessibilityLabel={`Delete ${step.title}`}
-                style={styles.deleteStepBtn}
+                scaleTo={0.86}
+                disabled={idx === 0}
+                onPress={() =>
+                  void moveStep(
+                    siblings.map((s) => s.step),
+                    idx,
+                    -1
+                  )
+                }
+                style={{ opacity: idx === 0 ? 0.28 : 0.8, padding: 3 }}
               >
-                <Trash2 size={13} color={colors.textMuted} />
+                <ArrowUp size={13} color={colors.textMuted} />
+              </ScalePressable>
+              <ScalePressable
+                scaleTo={0.86}
+                disabled={idx === siblings.length - 1}
+                onPress={() =>
+                  void moveStep(
+                    siblings.map((s) => s.step),
+                    idx,
+                    1
+                  )
+                }
+                style={{
+                  opacity: idx === siblings.length - 1 ? 0.28 : 0.8,
+                  padding: 3,
+                }}
+              >
+                <ArrowDown size={13} color={colors.textMuted} />
+              </ScalePressable>
+              <ScalePressable
+                scaleTo={0.86}
+                onPress={() =>
+                  openStepEditor({
+                    resolutionId,
+                    phases,
+                    step,
+                    defaultPhaseId: step.phaseId,
+                    loggedValue: rollup.loggedValue,
+                  })
+                }
+                style={{ padding: 3 }}
+              >
+                <Edit3 size={13} color={colors.textSecondary} />
               </ScalePressable>
             </View>
-          ))}
+          </View>
         </View>
-      ) : null}
-
-      <View style={styles.addStepRow}>
-        <TextInput
-          value={titleDraft}
-          onChangeText={setTitleDraft}
-          onSubmitEditing={() => void handleAdd()}
-          placeholder="Add mini-task (e.g. Variables, Objects)"
-          placeholderTextColor={colors.textMuted}
-          style={[
-            styles.stepInput,
-            {
-              color: colors.textPrimary,
-              backgroundColor: colors.surfaceSubtle,
-              borderColor: colors.borderSubtle,
-            },
-          ]}
-        />
-        <TextInput
-          value={weekDraft}
-          onChangeText={setWeekDraft}
-          onSubmitEditing={() => void handleAdd()}
-          placeholder="Week 1"
-          placeholderTextColor={colors.textMuted}
-          style={[
-            styles.weekInput,
-            {
-              color: colors.textPrimary,
-              backgroundColor: colors.surfaceSubtle,
-              borderColor: colors.borderSubtle,
-            },
-          ]}
-        />
-        <ScalePressable
-          disabled={adding || !titleDraft.trim()}
-          scaleTo={0.9}
-          onPress={() => void handleAdd()}
-          accessibilityLabel="Add mini-task"
-          style={[
-            styles.addStepBtn,
-            {
-              backgroundColor: titleDraft.trim()
-                ? colors.accent
-                : colors.surfaceSubtle,
-              opacity: adding ? 0.6 : 1,
-            },
-          ]}
-        >
-          <Plus
-            size={16}
-            color={titleDraft.trim() ? colors.accentText : colors.textMuted}
-          />
-        </ScalePressable>
       </View>
-    </View>
-  );
-}
-
-export default function ResolutionsListScreen() {
-  const { colors } = useTheme();
-  const {
-    activities,
-    resolutions,
-    resolutionSteps,
-    editResolution,
-    removeResolution,
-    addResolutionStep,
-    setResolutionStepCompleted,
-    removeResolutionStep,
-    getProgressForResolution,
-  } = useActivities();
-
-  const todayStr = useMemo(() => toLocalDateString(new Date()), []);
-  const activityTitleById = useMemo(
-    () => new Map(activities.map((a) => [a.activity.id, a.activity.title])),
-    [activities]
-  );
-
-  const stepsByResolution = useMemo(() => {
-    const map = new Map<string, ResolutionStep[]>();
-    for (const step of resolutionSteps) {
-      const list = map.get(step.resolutionId);
-      if (list) list.push(step);
-      else map.set(step.resolutionId, [step]);
-    }
-    return map;
-  }, [resolutionSteps]);
-
-  const confirmDelete = (id: string, title: string) => {
-    confirmAction({
-      title: 'Delete Resolution',
-      message: `Delete "${title}"?`,
-      confirmLabel: 'Delete',
-      destructive: true,
-      onConfirm: () => void removeResolution(id),
-    });
+    );
   };
 
   return (
     <ScreenContainer>
-      <View style={styles.headerRow}>
+      <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
-            Resolutions & Goals
+          <Text style={[typography.titleLg, { color: colors.textPrimary }]}>
+            Goal Roadmap
           </Text>
           <Text style={[typography.caption, { color: colors.textSecondary }]}>
-            Break long goals into weekly mini-tasks with checkboxes.
+            Daily logs roll up automatically → Weeks → Months → Long-Term Goal
           </Text>
         </View>
         <ScalePressable
-          scaleTo={0.94}
+          scaleTo={0.95}
           onPress={() => router.push('/resolutions/new')}
           style={[styles.newBtn, { backgroundColor: colors.accent }]}
         >
           <Plus size={16} color={colors.accentText} />
           <Text style={[typography.caption, { color: colors.accentText }]}>
-            New
+            New Goal
           </Text>
         </ScalePressable>
       </View>
 
       {resolutions.length === 0 ? (
         <Card>
-          <View style={styles.empty}>
-            <Target size={28} color={colors.accent} />
+          <View style={styles.emptyState}>
+            <Target size={32} color={colors.accent} />
             <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
               No resolutions yet
             </Text>
             <Text
               style={[
                 typography.body,
-                styles.centered,
-                { color: colors.textSecondary },
+                { color: colors.textSecondary, textAlign: 'center' },
               ]}
             >
-              Create goals like &quot;Learn Java&quot; and add weekly
-              mini-tasks like Variables → Objects → Classes.
+              Create a long-term goal like "Learn Java", link your daily study
+              habit, and break it into monthly phases and weekly targets.
             </Text>
           </View>
         </Card>
       ) : (
         <View style={styles.listGap}>
           {resolutions.map((item, idx) => {
-            const { resolution, links } = item;
             const summary = getProgressForResolution(item, todayStr);
-            const steps = stepsByResolution.get(resolution.id) ?? [];
-            const hasSteps = steps.length > 0;
-            const completedSteps = steps.filter((s) => s.isCompleted).length;
-            const displayPct = hasSteps
-              ? Math.round((completedSteps / steps.length) * 100)
-              : summary.overallPct;
-            const isDone = hasSteps
-              ? completedSteps === steps.length
-              : summary.isAchieved;
-            const stepSize = resolution.targetUnit === '%' ? 10 : 1;
+            const tree = getRoadmapTree(item.resolution.id);
+            const hasSteps = Boolean(tree?.hasSteps);
+            const displayPct = hasSteps ? tree!.percentage : summary.overallPct;
+            const phases = tree?.phases.map((p) => p.phase) ?? [];
+            const linkedNames = item.links
+              .map((l) => activityById.get(l.activityId)?.title)
+              .filter(Boolean) as string[];
 
             return (
-              <FadeSlideIn key={resolution.id} delayMs={Math.min(idx * 40, 160)}>
+              <FadeSlideIn
+                key={item.resolution.id}
+                delayMs={Math.min(idx * 45, 180)}
+              >
                 <Card>
-                  <View style={styles.cardTop}>
-                    <View style={{ flex: 1, gap: 3 }}>
+                  <View style={styles.cardHeader}>
+                    <View style={styles.cardTitleCol}>
                       <Text
-                        style={[
-                          typography.titleSm,
-                          {
-                            color: isDone
-                              ? colors.textMuted
-                              : colors.textPrimary,
-                            textDecorationLine: isDone
-                              ? 'line-through'
-                              : 'none',
-                          },
-                        ]}
+                        style={[typography.titleMd, { color: colors.textPrimary }]}
                       >
-                        {resolution.title}
+                        {item.resolution.title}
                       </Text>
-                      {resolution.description ? (
+                      {item.resolution.description ? (
                         <Text
                           style={[
                             typography.caption,
                             { color: colors.textSecondary },
                           ]}
                         >
-                          {resolution.description}
+                          {item.resolution.description}
                         </Text>
                       ) : null}
-                    </View>
-                    {!hasSteps ? (
-                      <ScalePressable
-                        scaleTo={0.92}
-                        onPress={() =>
-                          void editResolution(resolution.id, {
-                            currentValue: Math.min(
-                              resolution.targetValue,
-                              Number(
-                                (resolution.currentValue + stepSize).toFixed(2)
-                              )
-                            ),
-                          })
-                        }
-                        style={[
-                          styles.stepBtn,
-                          {
-                            backgroundColor: colors.accentSoft,
-                            borderColor: colors.accent,
-                          },
-                        ]}
-                      >
-                        <Plus size={14} color={colors.accent} />
+                      {linkedNames.length > 0 ? (
                         <Text
                           style={[typography.micro, { color: colors.accent }]}
                         >
-                          {stepSize}
+                          Auto-rolling from: {linkedNames.join(', ')}
                         </Text>
-                      </ScalePressable>
-                    ) : null}
+                      ) : null}
+                    </View>
+                    <ScalePressable
+                      scaleTo={0.92}
+                      onPress={() =>
+                        router.push(`/resolutions/${item.resolution.id}`)
+                      }
+                      style={[
+                        styles.editBtn,
+                        {
+                          backgroundColor: colors.surfaceSubtle,
+                          borderColor: colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <Edit3 size={16} color={colors.textSecondary} />
+                    </ScalePressable>
                   </View>
 
                   <View style={styles.progressWrap}>
                     <AnimatedProgressBar
                       percentage={displayPct}
-                      color={isDone ? colors.success : colors.accent}
+                      color={displayPct >= 100 ? colors.success : colors.accent}
                       trackColor={colors.surfaceSubtle}
-                      height={7}
+                      height={9}
                     />
-                    <View style={styles.progressLabels}>
+                    <View style={styles.progressMeta}>
                       <Text
                         style={[
                           typography.caption,
@@ -407,114 +645,1067 @@ export default function ResolutionsListScreen() {
                         ]}
                       >
                         {hasSteps
-                          ? `${completedSteps}/${steps.length} mini-tasks completed`
-                          : `${resolution.currentValue} / ${resolution.targetValue} ${resolution.targetUnit}`}
-                        {resolution.targetDate
-                          ? ` · Due ${resolution.targetDate}`
+                          ? tree!.commonUnit
+                            ? `${tree!.completedUnits} / ${tree!.totalUnits} ${tree!.commonUnit} (${tree!.completedStepCount}/${tree!.totalStepCount} weeks)`
+                            : `${tree!.completedStepCount} / ${tree!.totalStepCount} roadmap steps completed`
+                          : `${item.resolution.currentValue} / ${item.resolution.targetValue} ${item.resolution.targetUnit}`}
+                        {item.resolution.targetDate
+                          ? ` · Target ${item.resolution.targetDate}`
                           : ''}
                       </Text>
                       <Text
                         style={[
                           typography.caption,
                           {
-                            color: isDone ? colors.success : colors.accent,
+                            color:
+                              displayPct >= 100
+                                ? colors.success
+                                : colors.accent,
                             fontWeight: '700',
                           },
                         ]}
                       >
-                        {hasSteps ? `${completedSteps}/${steps.length}` : `${displayPct}%`}
+                        {displayPct}%
                       </Text>
                     </View>
                   </View>
 
-                  <ResolutionRoadmapSection
-                    resolutionId={resolution.id}
-                    steps={steps}
-                    onAddStep={addResolutionStep}
-                    onToggleStep={setResolutionStepCompleted}
-                    onDeleteStep={removeResolutionStep}
-                  />
-
-                  {links.length > 0 ? (
-                    <View style={styles.linksSection}>
-                      <Text
-                        style={[typography.micro, { color: colors.textMuted }]}
-                      >
-                        Linked habits ({links.length}) ·{' '}
-                        {summary.totalLinkedCompletions} completions
-                      </Text>
-                      <View style={styles.chipRow}>
-                        {links.map((link) => (
-                          <View
-                            key={link.id}
+                  {!hasSteps ? (
+                    <View style={styles.milestoneActions}>
+                      {[1, 10].map((inc) => (
+                        <ScalePressable
+                          key={inc}
+                          scaleTo={0.93}
+                          onPress={() =>
+                            void editResolution(item.resolution.id, {
+                              currentValue: Math.min(
+                                item.resolution.targetValue,
+                                Number(
+                                  (item.resolution.currentValue + inc).toFixed(2)
+                                )
+                              ),
+                            })
+                          }
+                          style={[
+                            styles.incBtn,
+                            {
+                              backgroundColor: colors.accentSoft,
+                              borderColor: colors.accent,
+                            },
+                          ]}
+                        >
+                          <Text
                             style={[
-                              styles.linkChip,
-                              { backgroundColor: colors.surfaceSubtle },
+                              typography.caption,
+                              { color: colors.accent },
                             ]}
                           >
-                            <Text
-                              style={[
-                                typography.micro,
-                                { color: colors.textPrimary },
-                              ]}
-                            >
-                              {activityTitleById.get(link.activityId) ??
-                                'Activity'}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
+                            +{inc}
+                          </Text>
+                        </ScalePressable>
+                      ))}
                     </View>
                   ) : null}
 
                   <View
                     style={[
-                      styles.cardActions,
+                      styles.toolbarRow,
                       { borderTopColor: colors.borderSubtle },
                     ]}
                   >
-                    <Pressable
+                    <ScalePressable
+                      scaleTo={0.94}
                       onPress={() =>
-                        router.push(`/resolutions/${resolution.id}`)
+                        openPhaseEditor(item.resolution.id, null)
                       }
-                      style={styles.actionItem}
+                      style={[
+                        styles.toolBtn,
+                        {
+                          backgroundColor: colors.surfaceSubtle,
+                          borderColor: colors.borderSubtle,
+                        },
+                      ]}
                     >
-                      <Edit3 size={15} color={colors.textSecondary} />
+                      <FolderPlus size={13} color={colors.textPrimary} />
                       <Text
                         style={[
-                          typography.caption,
-                          { color: colors.textSecondary },
+                          typography.micro,
+                          { color: colors.textPrimary },
                         ]}
                       >
-                        Edit & Link
+                        + Month
                       </Text>
-                    </Pressable>
-                    <Pressable
+                    </ScalePressable>
+                    <ScalePressable
+                      scaleTo={0.94}
                       onPress={() =>
-                        confirmDelete(resolution.id, resolution.title)
+                        openStepEditor({
+                          resolutionId: item.resolution.id,
+                          phases,
+                          step: null,
+                          defaultPhaseId: phases[phases.length - 1]?.id ?? null,
+                          loggedValue: 0,
+                        })
                       }
-                      style={styles.actionItem}
+                      style={[
+                        styles.toolBtn,
+                        {
+                          backgroundColor: colors.accentSoft,
+                          borderColor: colors.accent,
+                        },
+                      ]}
                     >
-                      <Trash2 size={15} color={colors.danger} />
+                      <Plus size={13} color={colors.accent} />
                       <Text
-                        style={[typography.caption, { color: colors.danger }]}
+                        style={[typography.micro, { color: colors.accent }]}
                       >
-                        Delete
+                        + Week
                       </Text>
-                    </Pressable>
+                    </ScalePressable>
+                    <ScalePressable
+                      scaleTo={0.94}
+                      onPress={() => {
+                        setBulkModal({
+                          resolutionId: item.resolution.id,
+                          phases,
+                        });
+                        setBulkPhaseId(phases[phases.length - 1]?.id ?? null);
+                      }}
+                      style={[
+                        styles.toolBtn,
+                        {
+                          backgroundColor: colors.surfaceSubtle,
+                          borderColor: colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <ClipboardList size={13} color={colors.textPrimary} />
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: colors.textPrimary },
+                        ]}
+                      >
+                        Bulk
+                      </Text>
+                    </ScalePressable>
+                    <ScalePressable
+                      scaleTo={0.94}
+                      onPress={() =>
+                        setTemplateResolutionId(item.resolution.id)
+                      }
+                      style={[
+                        styles.toolBtn,
+                        {
+                          backgroundColor: colors.surfaceSubtle,
+                          borderColor: colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <LayoutTemplate size={13} color={colors.textPrimary} />
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: colors.textPrimary },
+                        ]}
+                      >
+                        Template
+                      </Text>
+                    </ScalePressable>
                   </View>
+
+                  {tree && tree.phases.length > 0 ? (
+                    <View style={styles.phasesWrap}>
+                      {tree.phases.map((pRollup, pIdx) => {
+                        const isCollapsed = Boolean(
+                          collapsedPhases[pRollup.phase.id]
+                        );
+                        const paceColors = getPaceColors(pRollup.pace, colors);
+                        return (
+                          <View
+                            key={pRollup.phase.id}
+                            style={[
+                              styles.phaseCard,
+                              {
+                                backgroundColor: colors.surfaceSubtle,
+                                borderColor: colors.borderSubtle,
+                              },
+                            ]}
+                          >
+                            <View style={styles.phaseHeader}>
+                              <Pressable
+                                style={styles.phaseTitlePress}
+                                onPress={() =>
+                                  togglePhaseCollapse(pRollup.phase.id)
+                                }
+                              >
+                                {isCollapsed ? (
+                                  <ChevronDown
+                                    size={16}
+                                    color={colors.textSecondary}
+                                  />
+                                ) : (
+                                  <ChevronUp
+                                    size={16}
+                                    color={colors.textSecondary}
+                                  />
+                                )}
+                                <View style={{ flex: 1 }}>
+                                  <Text
+                                    style={[
+                                      typography.titleSm,
+                                      { color: colors.textPrimary },
+                                    ]}
+                                  >
+                                    {pRollup.phase.targetLabel
+                                      ? `${pRollup.phase.targetLabel}: `
+                                      : ''}
+                                    {pRollup.phase.title}
+                                  </Text>
+                                  <View style={styles.stepMetaRow}>
+                                    <Text
+                                      style={[
+                                        typography.micro,
+                                        { color: colors.textSecondary },
+                                      ]}
+                                    >
+                                      {pRollup.commonUnit
+                                        ? `${pRollup.completedUnits}/${pRollup.totalUnits} ${pRollup.commonUnit}`
+                                        : `${pRollup.completedStepCount}/${pRollup.totalStepCount} steps`}{' '}
+                                      · {pRollup.percentage}%
+                                    </Text>
+                                    {paceColors && pRollup.paceLabel ? (
+                                      <View
+                                        style={[
+                                          styles.microBadge,
+                                          { backgroundColor: paceColors.bg },
+                                        ]}
+                                      >
+                                        <Text
+                                          style={[
+                                            typography.micro,
+                                            { color: paceColors.fg },
+                                          ]}
+                                        >
+                                          {pRollup.paceLabel}
+                                        </Text>
+                                      </View>
+                                    ) : null}
+                                  </View>
+                                </View>
+                              </Pressable>
+
+                              <View style={styles.stepActions}>
+                                <ScalePressable
+                                  scaleTo={0.86}
+                                  disabled={pIdx === 0}
+                                  onPress={() =>
+                                    void movePhase(phases, pIdx, -1)
+                                  }
+                                  style={{
+                                    opacity: pIdx === 0 ? 0.25 : 0.8,
+                                    padding: 3,
+                                  }}
+                                >
+                                  <ArrowUp
+                                    size={13}
+                                    color={colors.textMuted}
+                                  />
+                                </ScalePressable>
+                                <ScalePressable
+                                  scaleTo={0.86}
+                                  disabled={pIdx === phases.length - 1}
+                                  onPress={() =>
+                                    void movePhase(phases, pIdx, 1)
+                                  }
+                                  style={{
+                                    opacity:
+                                      pIdx === phases.length - 1 ? 0.25 : 0.8,
+                                    padding: 3,
+                                  }}
+                                >
+                                  <ArrowDown
+                                    size={13}
+                                    color={colors.textMuted}
+                                  />
+                                </ScalePressable>
+                                <ScalePressable
+                                  scaleTo={0.86}
+                                  onPress={() =>
+                                    openPhaseEditor(
+                                      item.resolution.id,
+                                      pRollup.phase
+                                    )
+                                  }
+                                  style={{ padding: 3 }}
+                                >
+                                  <Edit3
+                                    size={13}
+                                    color={colors.textSecondary}
+                                  />
+                                </ScalePressable>
+                                <ScalePressable
+                                  scaleTo={0.86}
+                                  onPress={() =>
+                                    openStepEditor({
+                                      resolutionId: item.resolution.id,
+                                      phases,
+                                      step: null,
+                                      defaultPhaseId: pRollup.phase.id,
+                                      loggedValue: 0,
+                                    })
+                                  }
+                                  style={{ padding: 3 }}
+                                >
+                                  <Plus size={14} color={colors.accent} />
+                                </ScalePressable>
+                              </View>
+                            </View>
+
+                            <AnimatedProgressBar
+                              percentage={pRollup.percentage}
+                              color={
+                                pRollup.percentage >= 100
+                                  ? colors.success
+                                  : colors.accent
+                              }
+                              trackColor={colors.surface}
+                              height={6}
+                            />
+
+                            {!isCollapsed ? (
+                              pRollup.steps.length === 0 ? (
+                                <Text
+                                  style={[
+                                    typography.micro,
+                                    { color: colors.textMuted },
+                                  ]}
+                                >
+                                  No weeks in this month yet. Tap + to add one.
+                                </Text>
+                              ) : (
+                                <View style={styles.stepsStack}>
+                                  {pRollup.steps.map((s, sIdx) =>
+                                    renderStepRow(
+                                      s,
+                                      sIdx,
+                                      pRollup.steps,
+                                      tree,
+                                      item.resolution.id,
+                                      phases
+                                    )
+                                  )}
+                                </View>
+                              )
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+
+                  {tree && tree.unphasedSteps.length > 0 ? (
+                    <View style={styles.stepsStack}>
+                      {tree.phases.length > 0 ? (
+                        <Text
+                          style={[
+                            typography.micro,
+                            { color: colors.textMuted },
+                          ]}
+                        >
+                          Other Roadmap Steps
+                        </Text>
+                      ) : null}
+                      {tree.unphasedSteps.map((s, sIdx) =>
+                        renderStepRow(
+                          s,
+                          sIdx,
+                          tree.unphasedSteps,
+                          tree,
+                          item.resolution.id,
+                          phases
+                        )
+                      )}
+                    </View>
+                  ) : null}
                 </Card>
               </FadeSlideIn>
             );
           })}
         </View>
       )}
+
+      {/* Phase (Month) Editor Modal */}
+      <Modal
+        visible={phaseModal !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPhaseModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+              {phaseModal?.phase ? 'Edit Month / Phase' : 'Add Month / Phase'}
+            </Text>
+            <TextInput
+              value={phaseTitle}
+              onChangeText={setPhaseTitle}
+              placeholder="Title (e.g. Foundations)"
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  color: colors.textPrimary,
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.borderSubtle,
+                },
+              ]}
+            />
+            <TextInput
+              value={phaseLabel}
+              onChangeText={setPhaseLabel}
+              placeholder="Label (e.g. Month 1)"
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  color: colors.textPrimary,
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.borderSubtle,
+                },
+              ]}
+            />
+            <View style={styles.twoCol}>
+              <TextInput
+                value={phaseStart}
+                onChangeText={setPhaseStart}
+                placeholder="Start YYYY-MM-DD"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    flex: 1,
+                    color: colors.textPrimary,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              />
+              <TextInput
+                value={phaseDue}
+                onChangeText={setPhaseDue}
+                placeholder="Due YYYY-MM-DD"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    flex: 1,
+                    color: colors.textPrimary,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              />
+            </View>
+            <View style={styles.modalActions}>
+              {phaseModal?.phase ? (
+                <ScalePressable
+                  scaleTo={0.94}
+                  onPress={() => {
+                    const target = phaseModal.phase!;
+                    confirmAction({
+                      title: 'Delete Month?',
+                      message:
+                        'Weekly steps inside will be kept under "Other Roadmap Steps". Daily activity logs are never deleted.',
+                      confirmLabel: 'Delete',
+                      destructive: true,
+                      onConfirm: () => {
+                        void removeResolutionPhase(target.id);
+                        setPhaseModal(null);
+                      },
+                    });
+                  }}
+                  style={[
+                    styles.modalDeleteBtn,
+                    { borderColor: colors.danger },
+                  ]}
+                >
+                  <Trash2 size={15} color={colors.danger} />
+                </ScalePressable>
+              ) : null}
+              <ScalePressable
+                scaleTo={0.96}
+                onPress={() => setPhaseModal(null)}
+                style={[
+                  styles.modalBtn,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderWidth: 1,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              >
+                <Text style={[typography.caption, { color: colors.textPrimary }]}>
+                  Cancel
+                </Text>
+              </ScalePressable>
+              <ScalePressable
+                scaleTo={0.96}
+                disabled={saving || !phaseTitle.trim()}
+                onPress={() => void savePhaseModal()}
+                style={[
+                  styles.modalBtn,
+                  { backgroundColor: colors.accent, opacity: saving ? 0.6 : 1 },
+                ]}
+              >
+                <Text style={[typography.caption, { color: colors.accentText }]}>
+                  Save
+                </Text>
+              </ScalePressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Step (Week) Editor Modal */}
+      <Modal
+        visible={stepModal !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setStepModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <ScrollView
+            contentContainerStyle={{ justifyContent: 'center', flexGrow: 1 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View
+              style={[
+                styles.modalSheet,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+                {stepModal?.step ? 'Edit Week / Mini-Task' : 'Add Week / Mini-Task'}
+              </Text>
+
+              <TextInput
+                value={stepTitle}
+                onChangeText={setStepTitle}
+                placeholder="Topic (e.g. Variables, Objects)"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              />
+              <TextInput
+                value={stepLabel}
+                onChangeText={setStepLabel}
+                placeholder="Label (e.g. Week 1)"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              />
+
+              <View style={styles.chipRow}>
+                {(['numeric', 'checkbox'] as const).map((m) => {
+                  const active = stepMode === m;
+                  return (
+                    <ScalePressable
+                      key={m}
+                      scaleTo={0.95}
+                      onPress={() => setStepMode(m)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: active
+                            ? colors.accentSoft
+                            : colors.surfaceSubtle,
+                          borderColor: active
+                            ? colors.accent
+                            : colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.micro,
+                          {
+                            color: active
+                              ? colors.accent
+                              : colors.textSecondary,
+                          },
+                        ]}
+                      >
+                        {m === 'numeric' ? 'Numeric Target (hrs/units)' : 'Checkbox Only'}
+                      </Text>
+                    </ScalePressable>
+                  );
+                })}
+              </View>
+
+              {stepMode === 'numeric' ? (
+                <View style={styles.twoCol}>
+                  <TextInput
+                    value={stepTarget}
+                    onChangeText={setStepTarget}
+                    keyboardType="decimal-pad"
+                    placeholder="Target (5)"
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.input,
+                      {
+                        flex: 1,
+                        color: colors.textPrimary,
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.borderSubtle,
+                      },
+                    ]}
+                  />
+                  <TextInput
+                    value={stepUnit}
+                    onChangeText={setStepUnit}
+                    placeholder="Unit (hrs)"
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.input,
+                      {
+                        flex: 1,
+                        color: colors.textPrimary,
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.borderSubtle,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : null}
+
+              {stepModal && stepModal.phases.length > 0 ? (
+                <View>
+                  <Text
+                    style={[
+                      typography.micro,
+                      { color: colors.textSecondary, marginTop: spacing.xs },
+                    ]}
+                  >
+                    Assign to Month / Phase
+                  </Text>
+                  <View style={styles.chipRow}>
+                    <ScalePressable
+                      scaleTo={0.94}
+                      onPress={() => setStepPhaseId(null)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor:
+                            stepPhaseId === null
+                              ? colors.accentSoft
+                              : colors.surfaceSubtle,
+                          borderColor:
+                            stepPhaseId === null
+                              ? colors.accent
+                              : colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.micro,
+                          {
+                            color:
+                              stepPhaseId === null
+                                ? colors.accent
+                                : colors.textSecondary,
+                          },
+                        ]}
+                      >
+                        Unphased
+                      </Text>
+                    </ScalePressable>
+                    {stepModal.phases.map((p) => {
+                      const active = stepPhaseId === p.id;
+                      return (
+                        <ScalePressable
+                          key={p.id}
+                          scaleTo={0.94}
+                          onPress={() => setStepPhaseId(p.id)}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor: active
+                                ? colors.accentSoft
+                                : colors.surfaceSubtle,
+                              borderColor: active
+                                ? colors.accent
+                                : colors.borderSubtle,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              typography.micro,
+                              {
+                                color: active
+                                  ? colors.accent
+                                  : colors.textSecondary,
+                              },
+                            ]}
+                          >
+                            {p.title}
+                          </Text>
+                        </ScalePressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              <View style={styles.twoCol}>
+                <TextInput
+                  value={stepStart}
+                  onChangeText={setStepStart}
+                  placeholder="Start YYYY-MM-DD"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      flex: 1,
+                      color: colors.textPrimary,
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.borderSubtle,
+                    },
+                  ]}
+                />
+                <TextInput
+                  value={stepDue}
+                  onChangeText={setStepDue}
+                  placeholder="Due YYYY-MM-DD"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      flex: 1,
+                      color: colors.textPrimary,
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.borderSubtle,
+                    },
+                  ]}
+                />
+              </View>
+
+              <TextInput
+                value={stepNotes}
+                onChangeText={setStepNotes}
+                placeholder="Notes (optional)"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              />
+              <TextInput
+                value={stepUrl}
+                onChangeText={setStepUrl}
+                placeholder="Resource URL (tutorial, docs, book)"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              />
+
+              {stepModal?.step &&
+              stepModal.step.mode === 'numeric' &&
+              !stepModal.step.isCompleted &&
+              stepModal.loggedValue < stepModal.step.targetValue ? (
+                <ScalePressable
+                  scaleTo={0.96}
+                  onPress={() => void handleCarryOver()}
+                  style={[
+                    styles.carryBtn,
+                    {
+                      backgroundColor: colors.accentSoft,
+                      borderColor: colors.accent,
+                    },
+                  ]}
+                >
+                  <Text style={[typography.micro, { color: colors.accent }]}>
+                    Finish early & carry leftover (
+                    {Number(
+                      (
+                        stepModal.step.targetValue - stepModal.loggedValue
+                      ).toFixed(2)
+                    )}{' '}
+                    {stepModal.step.targetUnit}) to next week
+                  </Text>
+                </ScalePressable>
+              ) : null}
+
+              <View style={styles.modalActions}>
+                {stepModal?.step ? (
+                  <ScalePressable
+                    scaleTo={0.94}
+                    onPress={() => {
+                      const target = stepModal.step!;
+                      confirmAction({
+                        title: 'Delete Mini-Task?',
+                        message:
+                          'Any daily activity logs will remain completely safe and unlinked.',
+                        confirmLabel: 'Delete',
+                        destructive: true,
+                        onConfirm: () => {
+                          void removeResolutionStep(target.id);
+                          setStepModal(null);
+                        },
+                      });
+                    }}
+                    style={[
+                      styles.modalDeleteBtn,
+                      { borderColor: colors.danger },
+                    ]}
+                  >
+                    <Trash2 size={15} color={colors.danger} />
+                  </ScalePressable>
+                ) : null}
+                <ScalePressable
+                  scaleTo={0.96}
+                  onPress={() => setStepModal(null)}
+                  style={[
+                    styles.modalBtn,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderWidth: 1,
+                      borderColor: colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[typography.caption, { color: colors.textPrimary }]}
+                  >
+                    Cancel
+                  </Text>
+                </ScalePressable>
+                <ScalePressable
+                  scaleTo={0.96}
+                  disabled={saving || !stepTitle.trim()}
+                  onPress={() => void saveStepModal()}
+                  style={[
+                    styles.modalBtn,
+                    { backgroundColor: colors.accent, opacity: saving ? 0.6 : 1 },
+                  ]}
+                >
+                  <Text
+                    style={[typography.caption, { color: colors.accentText }]}
+                  >
+                    Save
+                  </Text>
+                </ScalePressable>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* Bulk Paste Modal */}
+      <Modal
+        visible={bulkModal !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setBulkModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+              Bulk Paste Roadmap Steps
+            </Text>
+            <Text style={[typography.micro, { color: colors.textSecondary }]}>
+              One step per line. Examples:{'\n'}
+              Week 1: Variables - 5 hrs{'\n'}
+              Objects (6 hrs){'\n'}
+              Final Review
+            </Text>
+            <TextInput
+              value={bulkText}
+              onChangeText={setBulkText}
+              multiline
+              numberOfLines={6}
+              placeholder={'Week 1: Variables - 5 hrs\nWeek 2: Loops - 5 hrs\nWeek 3: Classes - 6 hrs'}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  height: 130,
+                  textAlignVertical: 'top',
+                  color: colors.textPrimary,
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.borderSubtle,
+                },
+              ]}
+            />
+            <View style={styles.twoCol}>
+              <TextInput
+                value={bulkUnit}
+                onChangeText={setBulkUnit}
+                placeholder="Default unit (hrs)"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    flex: 1,
+                    color: colors.textPrimary,
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              />
+            </View>
+            <View style={styles.modalActions}>
+              <ScalePressable
+                scaleTo={0.96}
+                onPress={() => setBulkModal(null)}
+                style={[
+                  styles.modalBtn,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderWidth: 1,
+                    borderColor: colors.borderSubtle,
+                  },
+                ]}
+              >
+                <Text style={[typography.caption, { color: colors.textPrimary }]}>
+                  Cancel
+                </Text>
+              </ScalePressable>
+              <ScalePressable
+                scaleTo={0.96}
+                disabled={saving || !bulkText.trim()}
+                onPress={() => void handleBulkImport()}
+                style={[
+                  styles.modalBtn,
+                  { backgroundColor: colors.accent, opacity: saving ? 0.6 : 1 },
+                ]}
+              >
+                <Text style={[typography.caption, { color: colors.accentText }]}>
+                  Import Steps
+                </Text>
+              </ScalePressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Starter Templates Modal */}
+      <Modal
+        visible={templateResolutionId !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTemplateResolutionId(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[typography.titleMd, { color: colors.textPrimary }]}>
+              Apply Roadmap Template
+            </Text>
+            <Text style={[typography.micro, { color: colors.textSecondary }]}>
+              Adds ready-made months and weekly milestones you can freely edit.
+            </Text>
+            <View style={styles.templateList}>
+              {ROADMAP_TEMPLATES.map((tpl) => (
+                <ScalePressable
+                  key={tpl.id}
+                  scaleTo={0.97}
+                  onPress={async () => {
+                    if (!templateResolutionId) return;
+                    setSaving(true);
+                    try {
+                      await applyRoadmapTemplate(templateResolutionId, tpl);
+                      setTemplateResolutionId(null);
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  style={[
+                    styles.templateCard,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[typography.titleSm, { color: colors.textPrimary }]}
+                  >
+                    {tpl.title}
+                  </Text>
+                  <Text
+                    style={[typography.micro, { color: colors.textSecondary }]}
+                  >
+                    {tpl.description} · {tpl.phases.length} phases
+                  </Text>
+                </ScalePressable>
+              ))}
+            </View>
+            <ScalePressable
+              scaleTo={0.96}
+              onPress={() => setTemplateResolutionId(null)}
+              style={[
+                styles.modalBtn,
+                {
+                  flex: undefined,
+                  backgroundColor: colors.surfaceSubtle,
+                  borderWidth: 1,
+                  borderColor: colors.borderSubtle,
+                },
+              ]}
+            >
+              <Text style={[typography.caption, { color: colors.textPrimary }]}>
+                Close
+              </Text>
+            </ScalePressable>
+          </View>
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -529,140 +1720,250 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: spacing.md,
-    height: 36,
+    height: 38,
     borderRadius: radius.full,
   },
-  empty: {
+  emptyState: {
     alignItems: 'center',
     gap: spacing.sm,
     paddingVertical: spacing.lg,
   },
-  centered: {
-    textAlign: 'center',
-  },
   listGap: {
     gap: spacing.md,
   },
-  cardTop: {
+  cardHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
     gap: spacing.md,
   },
-  stepBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: spacing.sm + 2,
-    height: 30,
-    borderRadius: radius.full,
-    borderWidth: 1,
+  cardTitleCol: {
+    flex: 1,
+    gap: 3,
   },
-  progressWrap: {
-    marginTop: spacing.md,
-    gap: 6,
-  },
-  progressLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  roadmapWrap: {
-    marginTop: spacing.md,
-    paddingTop: spacing.sm + 2,
-    borderTopWidth: 1,
-    gap: spacing.sm,
-  },
-  roadmapHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  roadmapTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  stepList: {
-    gap: 6,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.xs + 3,
+  editBtn: {
+    width: 36,
+    height: 36,
     borderRadius: radius.md,
     borderWidth: 1,
-  },
-  stepCheck: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBody: {
+  progressWrap: {
+    marginTop: spacing.md,
+    gap: spacing.xs + 2,
+  },
+  progressMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  milestoneActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  incBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  toolbarRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs + 2,
+    borderTopWidth: 1,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+  },
+  toolBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm + 3,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  phasesWrap: {
+    marginTop: spacing.md,
+    gap: spacing.md,
+  },
+  phaseCard: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  phaseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  phaseTitlePress: {
     flex: 1,
-    gap: 1,
-  },
-  deleteStepBtn: {
-    padding: 4,
-  },
-  addStepRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs + 2,
   },
-  stepInput: {
+  stepsStack: {
+    marginTop: spacing.xs,
+    gap: spacing.xs,
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  timelineRail: {
+    width: 14,
+    alignItems: 'center',
+    paddingTop: 12,
+  },
+  timelineNode: {
+    width: 10,
+    height: 10,
+    borderRadius: radius.full,
+    borderWidth: 2,
+  },
+  timelineLine: {
+    width: 2,
     flex: 1,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.xs + 3,
-    fontSize: 13,
+    marginTop: 3,
+    minHeight: 16,
   },
-  weekInput: {
-    width: 78,
+  stepCard: {
+    flex: 1,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs + 3,
-    fontSize: 12,
+    padding: spacing.sm + 2,
   },
-  addStepBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.md,
+  stepTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  stepCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: radius.sm,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 1,
   },
-  linksSection: {
-    marginTop: spacing.md,
+  stepBody: {
+    flex: 1,
+    gap: 3,
+  },
+  stepTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
+  },
+  stepMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  microBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radius.full,
+  },
+  stepBarWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: 3,
+  },
+  urlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  stepActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  modalSheet: {
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    padding: spacing.xl,
+    gap: spacing.sm,
+    maxWidth: 500,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    fontSize: 14,
+  },
+  twoCol: {
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: spacing.xs + 2,
+    marginTop: 4,
   },
-  linkChip: {
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 3,
+  chip: {
+    paddingHorizontal: spacing.sm + 3,
+    paddingVertical: 6,
     borderRadius: radius.full,
+    borderWidth: 1,
   },
-  cardActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.lg,
-    borderTopWidth: 1,
-    marginTop: spacing.md,
-    paddingTop: spacing.sm + 2,
-  },
-  actionItem: {
-    flexDirection: 'row',
+  carryBtn: {
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.sm,
     alignItems: 'center',
-    gap: 5,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  modalBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalDeleteBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  templateList: {
+    gap: spacing.sm,
+    marginVertical: spacing.xs,
+  },
+  templateCard: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    padding: spacing.md,
+    gap: 3,
   },
 });

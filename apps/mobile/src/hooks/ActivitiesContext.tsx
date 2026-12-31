@@ -9,8 +9,10 @@ import React, {
 import {
   computePeriodProgress,
   computeResolutionProgress,
+  computeResolutionRoadmapTree,
   indexLogsByActivity,
   isActivityScheduledOnDate,
+  parseBulkRoadmapText,
   toLocalDateString,
   type ActivityLog,
   type ActivityLogRevision,
@@ -22,9 +24,13 @@ import {
   type CreateResolutionInput,
   type NotificationRule,
   type PeriodProgress,
+  type ResolutionPhase,
   type ResolutionProgressSummary,
+  type ResolutionRoadmapTree,
   type ResolutionStep,
   type RestDayType,
+  type RoadmapStepRollup,
+  type RoadmapTemplate,
   type ScheduledRestDay,
   type UpdateActivityInput,
   type UpdateNotificationRuleInput,
@@ -35,6 +41,7 @@ import {
   createCategory,
   createNotificationRule,
   createResolution,
+  createResolutionPhase,
   createResolutionStep,
   deleteResolutionStep,
   deleteScheduledRestDay,
@@ -46,22 +53,29 @@ import {
   listLogRevisions,
   listLogsInRange,
   listNotificationRules,
+  listResolutionPhases,
   listResolutionSteps,
   listResolutionsWithLinks,
   listScheduledRestDays,
   recordActivityProgress,
+  reorderResolutionPhases,
+  reorderResolutionSteps,
   setActivityResolutions,
   setActivityStatus,
   setLocalNotificationIds,
   softDeleteActivity,
   softDeleteNotificationRule,
   softDeleteResolution,
+  softDeleteResolutionPhase,
   toggleResolutionStep,
   updateActivity,
   updateNotificationRule,
   updateResolution,
+  updateResolutionPhase,
+  updateResolutionStep,
   upsertScheduledRestDay,
   type ActivityWithSchedule,
+  type CreateResolutionStepInput,
   type ResolutionWithLinks,
 } from '../database';
 import {
@@ -84,6 +98,7 @@ interface ActivitiesContextValue {
   restDays: ScheduledRestDay[];
   restDates: Set<string>;
   resolutions: ResolutionWithLinks[];
+  resolutionPhases: ResolutionPhase[];
   resolutionSteps: ResolutionStep[];
   reminders: NotificationRule[];
   refreshAll: () => Promise<void>;
@@ -100,6 +115,7 @@ interface ActivitiesContextValue {
   removeActivity: (activityId: string) => Promise<void>;
   logProgress: (params: {
     activityId: string;
+    roadmapStepId?: string | null;
     logDate: string;
     value: number;
     note?: string | null;
@@ -119,16 +135,63 @@ interface ActivitiesContextValue {
     input: UpdateResolutionInput
   ) => Promise<ResolutionWithLinks | null>;
   removeResolution: (resolutionId: string) => Promise<void>;
-  addResolutionStep: (input: {
+  addResolutionPhase: (input: {
     resolutionId: string;
     title: string;
     targetLabel?: string | null;
-  }) => Promise<ResolutionStep>;
+    startDate?: string | null;
+    dueDate?: string | null;
+  }) => Promise<ResolutionPhase>;
+  editResolutionPhase: (
+    phaseId: string,
+    patch: Partial<
+      Pick<
+        ResolutionPhase,
+        'title' | 'targetLabel' | 'startDate' | 'dueDate' | 'sortOrder'
+      >
+    >
+  ) => Promise<ResolutionPhase | null>;
+  removeResolutionPhase: (phaseId: string) => Promise<void>;
+  reorderPhases: (orderedPhaseIds: string[]) => Promise<void>;
+  addResolutionStep: (
+    input: CreateResolutionStepInput
+  ) => Promise<ResolutionStep>;
+  editResolutionStep: (
+    stepId: string,
+    patch: Partial<
+      Pick<
+        ResolutionStep,
+        | 'phaseId'
+        | 'title'
+        | 'targetLabel'
+        | 'mode'
+        | 'targetValue'
+        | 'targetUnit'
+        | 'startDate'
+        | 'dueDate'
+        | 'notes'
+        | 'resourceUrl'
+        | 'isCompleted'
+        | 'sortOrder'
+      >
+    >
+  ) => Promise<ResolutionStep | null>;
   setResolutionStepCompleted: (
     stepId: string,
     isCompleted: boolean
   ) => Promise<void>;
   removeResolutionStep: (stepId: string) => Promise<void>;
+  reorderSteps: (orderedStepIds: string[]) => Promise<void>;
+  applyRoadmapTemplate: (
+    resolutionId: string,
+    template: RoadmapTemplate
+  ) => Promise<void>;
+  bulkAddStepsFromText: (params: {
+    resolutionId: string;
+    phaseId?: string | null;
+    rawText: string;
+    defaultUnit?: string;
+  }) => Promise<number>;
   addReminder: (input: CreateNotificationRuleInput) => Promise<NotificationRule>;
   editReminder: (
     ruleId: string,
@@ -143,6 +206,10 @@ interface ActivitiesContextValue {
     item: ResolutionWithLinks,
     todayStr: string
   ) => ResolutionProgressSummary;
+  getRoadmapTree: (resolutionId: string) => ResolutionRoadmapTree | null;
+  getFocusStepForActivity: (
+    activityId: string
+  ) => { resolutionTitle: string; step: RoadmapStepRollup } | null;
   getScheduledForDate: (
     dateStr: string,
     options?: { includePausedOrArchived?: boolean }
@@ -166,6 +233,7 @@ export function ActivitiesProvider({
   const [draftLogIds, setDraftLogIds] = useState<Set<string>>(() => new Set());
   const [restDays, setRestDays] = useState<ScheduledRestDay[]>([]);
   const [resolutions, setResolutions] = useState<ResolutionWithLinks[]>([]);
+  const [resolutionPhases, setResolutionPhases] = useState<ResolutionPhase[]>([]);
   const [resolutionSteps, setResolutionSteps] = useState<ResolutionStep[]>([]);
   const [reminders, setReminders] = useState<NotificationRule[]>([]);
 
@@ -187,6 +255,7 @@ export function ActivitiesProvider({
       loadedDraftIds,
       loadedRestDays,
       loadedResolutions,
+      loadedPhases,
       loadedSteps,
       loadedReminders,
     ] = await Promise.all([
@@ -196,6 +265,7 @@ export function ActivitiesProvider({
       listDraftLogIds(db, userId),
       listScheduledRestDays(db, userId),
       listResolutionsWithLinks(db, userId),
+      listResolutionPhases(db, userId),
       listResolutionSteps(db, userId),
       listNotificationRules(db, userId),
     ]);
@@ -206,6 +276,7 @@ export function ActivitiesProvider({
     setDraftLogIds(loadedDraftIds);
     setRestDays(loadedRestDays);
     setResolutions(loadedResolutions);
+    setResolutionPhases(loadedPhases);
     setResolutionSteps(loadedSteps);
     setReminders(loadedReminders);
     setLoading(false);
@@ -325,6 +396,7 @@ export function ActivitiesProvider({
   const logProgress = useCallback(
     async (params: {
       activityId: string;
+      roadmapStepId?: string | null;
       logDate: string;
       value: number;
       note?: string | null;
@@ -356,20 +428,20 @@ export function ActivitiesProvider({
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
       const saved = await upsertScheduledRestDay(db, userId, input, generateUuid);
-      await refreshAll();
+      await Promise.all([refreshAll(), refreshBootstrap()]);
       return saved;
     },
-    [refreshAll, userId]
+    [refreshAll, refreshBootstrap, userId]
   );
 
   const removeRestDay = useCallback(
     async (restDate: string) => {
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
-      await deleteScheduledRestDay(db, userId, restDate);
-      await refreshAll();
+      await deleteScheduledRestDay(db, userId, restDate, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
     },
-    [refreshAll, userId]
+    [refreshAll, refreshBootstrap, userId]
   );
 
   const restDates = useMemo(
@@ -424,12 +496,70 @@ export function ActivitiesProvider({
     [refreshAll, refreshBootstrap, userId]
   );
 
-  const addResolutionStep = useCallback(
+  const addResolutionPhase = useCallback(
     async (input: {
       resolutionId: string;
       title: string;
       targetLabel?: string | null;
+      startDate?: string | null;
+      dueDate?: string | null;
     }) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const created = await createResolutionPhase(db, userId, input, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      return created;
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const editResolutionPhase = useCallback(
+    async (
+      phaseId: string,
+      patch: Partial<
+        Pick<
+          ResolutionPhase,
+          'title' | 'targetLabel' | 'startDate' | 'dueDate' | 'sortOrder'
+        >
+      >
+    ) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const updated = await updateResolutionPhase(
+        db,
+        userId,
+        phaseId,
+        patch,
+        generateUuid
+      );
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      return updated;
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const removeResolutionPhase = useCallback(
+    async (phaseId: string) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      await softDeleteResolutionPhase(db, userId, phaseId, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const reorderPhases = useCallback(
+    async (orderedPhaseIds: string[]) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      await reorderResolutionPhases(db, userId, orderedPhaseIds, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const addResolutionStep = useCallback(
+    async (input: CreateResolutionStepInput) => {
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
       const created = await createResolutionStep(
@@ -438,30 +568,146 @@ export function ActivitiesProvider({
         input,
         generateUuid
       );
-      await refreshAll();
+      await Promise.all([refreshAll(), refreshBootstrap()]);
       return created;
     },
-    [refreshAll, userId]
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const editResolutionStep = useCallback(
+    async (
+      stepId: string,
+      patch: Partial<
+        Pick<
+          ResolutionStep,
+          | 'phaseId'
+          | 'title'
+          | 'targetLabel'
+          | 'mode'
+          | 'targetValue'
+          | 'targetUnit'
+          | 'startDate'
+          | 'dueDate'
+          | 'notes'
+          | 'resourceUrl'
+          | 'isCompleted'
+          | 'sortOrder'
+        >
+      >
+    ) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const updated = await updateResolutionStep(
+        db,
+        userId,
+        stepId,
+        patch,
+        generateUuid
+      );
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      return updated;
+    },
+    [refreshAll, refreshBootstrap, userId]
   );
 
   const setResolutionStepCompleted = useCallback(
     async (stepId: string, isCompleted: boolean) => {
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
-      await toggleResolutionStep(db, userId, stepId, isCompleted);
-      await refreshAll();
+      await toggleResolutionStep(db, userId, stepId, isCompleted, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
     },
-    [refreshAll, userId]
+    [refreshAll, refreshBootstrap, userId]
   );
 
   const removeResolutionStep = useCallback(
     async (stepId: string) => {
       if (!userId) throw new Error('Workspace not ready');
       const { db } = await getDatabaseContext();
-      await deleteResolutionStep(db, userId, stepId);
-      await refreshAll();
+      await deleteResolutionStep(db, userId, stepId, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
     },
-    [refreshAll, userId]
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const reorderSteps = useCallback(
+    async (orderedStepIds: string[]) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      await reorderResolutionSteps(db, userId, orderedStepIds, generateUuid);
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const applyRoadmapTemplate = useCallback(
+    async (resolutionId: string, template: RoadmapTemplate) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      for (const phaseDef of template.phases) {
+        const phase = await createResolutionPhase(
+          db,
+          userId,
+          {
+            resolutionId,
+            title: phaseDef.title,
+            targetLabel: phaseDef.targetLabel,
+          },
+          generateUuid
+        );
+        for (const stepDef of phaseDef.steps) {
+          await createResolutionStep(
+            db,
+            userId,
+            {
+              resolutionId,
+              phaseId: phase.id,
+              title: stepDef.title,
+              targetLabel: stepDef.targetLabel,
+              mode: stepDef.mode,
+              targetValue: stepDef.targetValue,
+              targetUnit: stepDef.targetUnit,
+            },
+            generateUuid
+          );
+        }
+      }
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+    },
+    [refreshAll, refreshBootstrap, userId]
+  );
+
+  const bulkAddStepsFromText = useCallback(
+    async (params: {
+      resolutionId: string;
+      phaseId?: string | null;
+      rawText: string;
+      defaultUnit?: string;
+    }) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const parsed = parseBulkRoadmapText(params.rawText, params.defaultUnit);
+      if (parsed.length === 0) return 0;
+      const { db } = await getDatabaseContext();
+      for (const item of parsed) {
+        await createResolutionStep(
+          db,
+          userId,
+          {
+            resolutionId: params.resolutionId,
+            phaseId: params.phaseId ?? null,
+            title: item.title,
+            targetLabel: item.targetLabel,
+            mode: item.mode,
+            targetValue: item.targetValue,
+            targetUnit: item.targetUnit,
+          },
+          generateUuid
+        );
+      }
+      await Promise.all([refreshAll(), refreshBootstrap()]);
+      return parsed.length;
+    },
+    [refreshAll, refreshBootstrap, userId]
   );
 
   const addReminder = useCallback(
@@ -576,6 +822,49 @@ export function ActivitiesProvider({
     [activities]
   );
 
+  const roadmapTreesById = useMemo(() => {
+    const map = new Map<string, ResolutionRoadmapTree>();
+    for (const item of resolutions) {
+      map.set(
+        item.resolution.id,
+        computeResolutionRoadmapTree({
+          resolution: item.resolution,
+          phases: resolutionPhases,
+          steps: resolutionSteps,
+          linkedActivityIds: item.links.map((l) => l.activityId),
+          logs,
+          todayStr,
+        })
+      );
+    }
+    return map;
+  }, [logs, resolutionPhases, resolutionSteps, resolutions, todayStr]);
+
+  const getRoadmapTree = useCallback(
+    (resolutionId: string): ResolutionRoadmapTree | null =>
+      roadmapTreesById.get(resolutionId) ?? null,
+    [roadmapTreesById]
+  );
+
+  const getFocusStepForActivity = useCallback(
+    (
+      activityId: string
+    ): { resolutionTitle: string; step: RoadmapStepRollup } | null => {
+      for (const item of resolutions) {
+        if (!item.links.some((l) => l.activityId === activityId)) continue;
+        const tree = roadmapTreesById.get(item.resolution.id);
+        if (tree?.activeFocusStep) {
+          return {
+            resolutionTitle: item.resolution.title,
+            step: tree.activeFocusStep,
+          };
+        }
+      }
+      return null;
+    },
+    [resolutions, roadmapTreesById]
+  );
+
   const value = useMemo<ActivitiesContextValue>(
     () => ({
       loading,
@@ -588,6 +877,7 @@ export function ActivitiesProvider({
       restDays,
       restDates,
       resolutions,
+      resolutionPhases,
       resolutionSteps,
       reminders,
       refreshAll,
@@ -603,14 +893,24 @@ export function ActivitiesProvider({
       addResolution,
       editResolution,
       removeResolution,
+      addResolutionPhase,
+      editResolutionPhase,
+      removeResolutionPhase,
+      reorderPhases,
       addResolutionStep,
+      editResolutionStep,
       setResolutionStepCompleted,
       removeResolutionStep,
+      reorderSteps,
+      applyRoadmapTemplate,
+      bulkAddStepsFromText,
       addReminder,
       editReminder,
       removeReminder,
       getProgressForActivity,
       getProgressForResolution,
+      getRoadmapTree,
+      getFocusStepForActivity,
       getScheduledForDate,
     }),
     [
@@ -624,6 +924,7 @@ export function ActivitiesProvider({
       restDays,
       restDates,
       resolutions,
+      resolutionPhases,
       resolutionSteps,
       reminders,
       refreshAll,
@@ -639,14 +940,24 @@ export function ActivitiesProvider({
       addResolution,
       editResolution,
       removeResolution,
+      addResolutionPhase,
+      editResolutionPhase,
+      removeResolutionPhase,
+      reorderPhases,
       addResolutionStep,
+      editResolutionStep,
       setResolutionStepCompleted,
       removeResolutionStep,
+      reorderSteps,
+      applyRoadmapTemplate,
+      bulkAddStepsFromText,
       addReminder,
       editReminder,
       removeReminder,
       getProgressForActivity,
       getProgressForResolution,
+      getRoadmapTree,
+      getFocusStepForActivity,
       getScheduledForDate,
     ]
   );

@@ -63,6 +63,7 @@ export interface UserProfile {
 export interface UserSettings extends BaseSyncEntity {
   themeMode: ThemeMode;
   accentTheme: AccentTheme;
+  customAccentHex: string | null;
   weekStartsOn: 1; // 1 = Monday
   dailyReminderEnabled: boolean;
   dailyReminderTime: string | null; // HH:mm
@@ -110,6 +111,7 @@ export interface ActivityTargetHistory extends BaseSyncEntity {
 
 export interface ActivityLog extends BaseSyncEntity {
   activityId: UUID;
+  roadmapStepId?: UUID | null;
   logDate: string; // YYYY-MM-DD local calendar date
   value: number;
   targetValueSnapshot: number;
@@ -143,17 +145,40 @@ export interface ResolutionActivity extends BaseSyncEntity {
   weight: number;
 }
 
-export interface ResolutionStep {
-  id: UUID;
-  userId: UUID;
+export type RoadmapStepMode = 'numeric' | 'checkbox';
+
+export interface ResolutionPhase extends BaseSyncEntity {
   resolutionId: UUID;
   title: string;
-  targetLabel: string | null; // e.g. "Week 1" or "2027-01-10"
+  targetLabel: string | null; // e.g. "Month 1"
+  startDate: string | null; // YYYY-MM-DD
+  dueDate: string | null; // YYYY-MM-DD
+  sortOrder: number;
+}
+
+export interface ResolutionStep extends BaseSyncEntity {
+  resolutionId: UUID;
+  phaseId: UUID | null;
+  title: string;
+  targetLabel: string | null; // e.g. "Week 1"
+  mode: RoadmapStepMode;
+  targetValue: number;
+  targetUnit: string;
+  startDate: string | null; // YYYY-MM-DD
+  dueDate: string | null; // YYYY-MM-DD
+  notes: string | null;
+  resourceUrl: string | null;
   isCompleted: boolean;
   completedAt: string | null;
   sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
+}
+
+export type RestDayType = 'rest' | 'cheat';
+
+export interface ScheduledRestDay extends BaseSyncEntity {
+  restDate: string; // YYYY-MM-DD
+  dayType: RestDayType;
+  note: string | null;
 }
 
 export interface NotificationRule extends BaseSyncEntity {

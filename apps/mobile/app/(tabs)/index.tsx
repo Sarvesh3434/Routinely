@@ -64,6 +64,8 @@ export default function HomeScreen() {
     resolutionSteps,
     getScheduledForDate,
     getProgressForActivity,
+    getRoadmapTree,
+    getFocusStepForActivity,
     logProgress,
     saveRestDay,
     removeRestDay,
@@ -123,33 +125,46 @@ export default function HomeScreen() {
 
   const resolutionsSubtitle = useMemo(() => {
     if (resolutions.length === 0) return 'Set milestones & link habits';
-    const stepsByResolution = new Map<string, typeof resolutionSteps>();
-    for (const step of resolutionSteps) {
-      const list = stepsByResolution.get(step.resolutionId) ?? [];
-      list.push(step);
-      stepsByResolution.set(step.resolutionId, list);
-    }
 
     for (const item of resolutions) {
-      const steps = stepsByResolution.get(item.resolution.id) ?? [];
-      if (steps.length === 0) continue;
-      const done = steps.filter((s) => s.isCompleted).length;
-      const next = steps.find((s) => !s.isCompleted);
-      if (next) {
-        return `${item.resolution.title} · Next: ${next.title} (${done}/${steps.length} done)`;
+      const tree = getRoadmapTree(item.resolution.id);
+      if (!tree || !tree.hasSteps) continue;
+      if (tree.activeFocusStep) {
+        return `${item.resolution.title} (${tree.percentage}%) · Next: ${tree.activeFocusStep.step.title}`;
       }
     }
 
     const firstWithSteps = resolutions.find(
-      (item) => (stepsByResolution.get(item.resolution.id)?.length ?? 0) > 0
+      (item) => (getRoadmapTree(item.resolution.id)?.totalStepCount ?? 0) > 0
     );
     if (firstWithSteps) {
-      const steps = stepsByResolution.get(firstWithSteps.resolution.id) ?? [];
-      return `${firstWithSteps.resolution.title} · All ${steps.length}/${steps.length} mini-tasks done`;
+      const tree = getRoadmapTree(firstWithSteps.resolution.id)!;
+      return `${firstWithSteps.resolution.title} · All ${tree.totalStepCount}/${tree.totalStepCount} complete`;
     }
 
     return `${resolutions.length} active resolution${resolutions.length === 1 ? '' : 's'}`;
-  }, [resolutionSteps, resolutions]);
+  }, [getRoadmapTree, resolutionSteps, resolutions]);
+
+  const modalStepOptions = useMemo(() => {
+    if (!modalItem) return [];
+    const options: { id: string; label: string }[] = [];
+    for (const res of resolutions) {
+      if (!res.links.some((l) => l.activityId === modalItem.activity.id)) {
+        continue;
+      }
+      const tree = getRoadmapTree(res.resolution.id);
+      if (!tree) continue;
+      for (const s of tree.allSteps) {
+        options.push({
+          id: s.step.id,
+          label: s.step.targetLabel
+            ? `${s.step.targetLabel}: ${s.step.title}`
+            : s.step.title,
+        });
+      }
+    }
+    return options;
+  }, [getRoadmapTree, modalItem, resolutions]);
 
   const getDaySummary = useCallback(
     (dateStr: string): DaySummary =>
@@ -506,39 +521,48 @@ export default function HomeScreen() {
         </FadeSlideIn>
       ) : (
         <View style={styles.listGap}>
-          {pendingItems.map((item, index) => (
-            <FadeSlideIn key={item.activity.id} delayMs={Math.min(index * 40, 180)}>
-              <ActivityCard
-                activity={item.activity}
-                category={
-                  item.activity.categoryId
-                    ? (categoryById.get(item.activity.categoryId) ?? null)
-                    : null
-                }
-                progress={getProgressForActivity(item, selectedDate)}
-                onQuickToggleOrIncrement={() => {
-                  if (!isViewingFuture) {
-                    void handleQuickToggleOrIncrement(item);
+          {pendingItems.map((item, index) => {
+            const focus = getFocusStepForActivity(item.activity.id);
+            const focusLabel = focus
+              ? focus.step.step.mode === 'numeric'
+                ? `Focus: ${focus.step.step.title} (${focus.step.loggedValue}/${focus.step.effectiveTarget} ${focus.step.step.targetUnit})`
+                : `Focus: ${focus.step.step.title}`
+              : null;
+            return (
+              <FadeSlideIn key={item.activity.id} delayMs={Math.min(index * 40, 180)}>
+                <ActivityCard
+                  activity={item.activity}
+                  category={
+                    item.activity.categoryId
+                      ? (categoryById.get(item.activity.categoryId) ?? null)
+                      : null
                   }
-                }}
-                onToggleComplete={() => {
-                  if (!isViewingFuture) {
-                    void handleToggleComplete(item);
-                  }
-                }}
-                onOpenLogModal={() => {
-                  if (!isViewingFuture) {
-                    setModalItem(item);
-                  }
-                }}
-                onOpenTimer={() => {
-                  if (!isViewingFuture) {
-                    setTimerItem(item);
-                  }
-                }}
-              />
-            </FadeSlideIn>
-          ))}
+                  progress={getProgressForActivity(item, selectedDate)}
+                  focusLabel={focusLabel}
+                  onQuickToggleOrIncrement={() => {
+                    if (!isViewingFuture) {
+                      void handleQuickToggleOrIncrement(item);
+                    }
+                  }}
+                  onToggleComplete={() => {
+                    if (!isViewingFuture) {
+                      void handleToggleComplete(item);
+                    }
+                  }}
+                  onOpenLogModal={() => {
+                    if (!isViewingFuture) {
+                      setModalItem(item);
+                    }
+                  }}
+                  onOpenTimer={() => {
+                    if (!isViewingFuture) {
+                      setTimerItem(item);
+                    }
+                  }}
+                />
+              </FadeSlideIn>
+            );
+          })}
 
           {completedItems.length > 0 ? (
             <View style={styles.completedSection}>
@@ -623,11 +647,13 @@ export default function HomeScreen() {
         activity={modalItem?.activity ?? null}
         progress={modalProgress}
         logDate={selectedDate}
+        roadmapStepOptions={modalStepOptions}
         onClose={() => setModalItem(null)}
-        onSave={async (value, note) => {
+        onSave={async (value, note, roadmapStepId) => {
           if (!modalItem || isViewingFuture) return;
           await logProgress({
             activityId: modalItem.activity.id,
+            roadmapStepId,
             logDate: selectedDate,
             value,
             note,

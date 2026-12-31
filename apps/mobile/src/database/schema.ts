@@ -329,4 +329,101 @@ export const MIGRATIONS: Migration[] = [
         ON resolution_steps (user_id, resolution_id, sort_order);`,
     ],
   },
+  {
+    version: 8,
+    name: 'upgrade_roadmap_tree_and_full_sync',
+    statements: [
+      `ALTER TABLE activity_logs ADD COLUMN roadmap_step_id TEXT;`,
+
+      `CREATE TABLE IF NOT EXISTS resolution_phases (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        resolution_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        target_label TEXT,
+        start_date TEXT,
+        due_date TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (resolution_id) REFERENCES resolutions(id) ON DELETE CASCADE
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_resolution_phases_res
+        ON resolution_phases (user_id, resolution_id, sort_order, deleted_at);`,
+
+      `ALTER TABLE resolution_steps RENAME TO resolution_steps_v7;`,
+      `CREATE TABLE resolution_steps (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        resolution_id TEXT NOT NULL,
+        phase_id TEXT,
+        title TEXT NOT NULL,
+        target_label TEXT,
+        mode TEXT NOT NULL DEFAULT 'checkbox' CHECK (mode IN ('numeric', 'checkbox')),
+        target_value REAL NOT NULL DEFAULT 1,
+        target_unit TEXT NOT NULL DEFAULT 'done',
+        start_date TEXT,
+        due_date TEXT,
+        notes TEXT,
+        resource_url TEXT,
+        is_completed INTEGER NOT NULL DEFAULT 0,
+        completed_at TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (resolution_id) REFERENCES resolutions(id) ON DELETE CASCADE,
+        FOREIGN KEY (phase_id) REFERENCES resolution_phases(id) ON DELETE SET NULL
+      );`,
+      `INSERT INTO resolution_steps (
+        id, user_id, resolution_id, phase_id, title, target_label,
+        mode, target_value, target_unit, start_date, due_date, notes, resource_url,
+        is_completed, completed_at, sort_order, version, created_at, updated_at, deleted_at, sync_status
+      )
+      SELECT
+        id, user_id, resolution_id, NULL, title, target_label,
+        'checkbox', 1, 'done', NULL, NULL, NULL, NULL,
+        is_completed, completed_at, sort_order, 1, created_at, updated_at, NULL, 'pending'
+      FROM resolution_steps_v7;`,
+      `DROP TABLE resolution_steps_v7;`,
+      `CREATE INDEX IF NOT EXISTS idx_resolution_steps_resolution
+        ON resolution_steps (user_id, resolution_id, sort_order, deleted_at);`,
+      `CREATE INDEX IF NOT EXISTS idx_resolution_steps_phase
+        ON resolution_steps (user_id, phase_id, deleted_at);`,
+
+      `ALTER TABLE scheduled_rest_days RENAME TO scheduled_rest_days_v6;`,
+      `CREATE TABLE scheduled_rest_days (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        rest_date TEXT NOT NULL,
+        day_type TEXT NOT NULL CHECK (day_type IN ('rest', 'cheat')),
+        note TEXT,
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
+        UNIQUE(user_id, rest_date),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );`,
+      `INSERT INTO scheduled_rest_days (
+        id, user_id, rest_date, day_type, note,
+        version, created_at, updated_at, deleted_at, sync_status
+      )
+      SELECT
+        id, user_id, rest_date, day_type, note,
+        1, updated_at, updated_at, NULL, 'pending'
+      FROM scheduled_rest_days_v6;`,
+      `DROP TABLE scheduled_rest_days_v6;`,
+      `CREATE INDEX IF NOT EXISTS idx_scheduled_rest_days_user_date
+        ON scheduled_rest_days (user_id, rest_date, deleted_at);`,
+    ],
+  },
 ];

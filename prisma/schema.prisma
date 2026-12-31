@@ -28,8 +28,11 @@ model User {
   activityLogs          ActivityLog[]
   activityLogRevisions  ActivityLogRevision[]
   resolutions           Resolution[]
+  resolutionPhases      ResolutionPhase[]
+  resolutionSteps       ResolutionStep[]
   resolutionActivities  ResolutionActivity[]
   notifications         NotificationRule[]
+  scheduledRestDays     ScheduledRestDay[]
   syncMetadata          SyncMetadata?
   processedSyncOps      ProcessedSyncOperation[]
 
@@ -72,6 +75,7 @@ model UserSettings {
   userId               String    @unique @map("user_id") @db.Uuid
   themeMode            String    @default("system") @map("theme_mode")
   accentTheme          String    @default("ocean") @map("accent_theme")
+  customAccentHex      String?   @map("custom_accent_hex")
   weekStartsOn         Int       @default(1) @map("week_starts_on")
   dailyReminderEnabled Boolean   @default(false) @map("daily_reminder_enabled")
   dailyReminderTime    String?   @map("daily_reminder_time")
@@ -181,6 +185,7 @@ model ActivityLog {
   id                  String    @id @db.Uuid
   userId              String    @map("user_id") @db.Uuid
   activityId          String    @map("activity_id") @db.Uuid
+  roadmapStepId       String?   @map("roadmap_step_id") @db.Uuid
   logDate             String    @map("log_date")
   value               Float     @default(0)
   targetValueSnapshot Float     @default(1) @map("target_value_snapshot")
@@ -238,10 +243,83 @@ model Resolution {
   deletedAt    DateTime? @map("deleted_at")
 
   user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phases     ResolutionPhase[]
+  steps      ResolutionStep[]
   activities ResolutionActivity[]
 
   @@index([userId, status, updatedAt])
   @@map("resolutions")
+}
+
+model ResolutionPhase {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  resolutionId String    @map("resolution_id") @db.Uuid
+  title        String
+  targetLabel  String?   @map("target_label")
+  startDate    String?   @map("start_date")
+  dueDate      String?   @map("due_date")
+  sortOrder    Int       @default(0) @map("sort_order")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resolution Resolution       @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+  steps      ResolutionStep[]
+
+  @@index([userId, resolutionId, sortOrder])
+  @@map("resolution_phases")
+}
+
+model ResolutionStep {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  resolutionId String    @map("resolution_id") @db.Uuid
+  phaseId      String?   @map("phase_id") @db.Uuid
+  title        String
+  targetLabel  String?   @map("target_label")
+  mode         String    @default("numeric")
+  targetValue  Float     @default(1) @map("target_value")
+  targetUnit   String    @default("hrs") @map("target_unit")
+  startDate    String?   @map("start_date")
+  dueDate      String?   @map("due_date")
+  notes        String?
+  resourceUrl  String?   @map("resource_url")
+  isCompleted  Boolean   @default(false) @map("is_completed")
+  completedAt  DateTime? @map("completed_at")
+  sortOrder    Int       @default(0) @map("sort_order")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resolution Resolution       @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+  phase      ResolutionPhase? @relation(fields: [phaseId], references: [id], onDelete: SetNull)
+
+  @@index([userId, resolutionId, sortOrder])
+  @@index([userId, phaseId])
+  @@map("resolution_steps")
+}
+
+model ScheduledRestDay {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  restDate  String    @map("rest_date")
+  dayType   String    @map("day_type")
+  note      String?
+  version   Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, restDate])
+  @@index([userId, updatedAt])
+  @@map("scheduled_rest_days")
 }
 
 model ResolutionActivity {

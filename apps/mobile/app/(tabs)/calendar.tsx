@@ -14,6 +14,7 @@ import {
   ChevronRight,
   History,
   Sparkles,
+  Target,
 } from 'lucide-react-native';
 import {
   addDays,
@@ -61,8 +62,11 @@ export default function CalendarScreen() {
     draftLogIds,
     restDays,
     restDates,
+    resolutions,
+    resolutionSteps,
     getScheduledForDate,
     getProgressForActivity,
+    getRoadmapTree,
     logProgress,
     saveRestDay,
     removeRestDay,
@@ -106,6 +110,39 @@ export default function CalendarScreen() {
     () => new Map(categories.map((c) => [c.id, c])),
     [categories]
   );
+
+  const dueRoadmapSteps = useMemo(() => {
+    const resTitleById = new Map(
+      resolutions.map((r) => [r.resolution.id, r.resolution.title])
+    );
+    return resolutionSteps
+      .filter((s) => s.dueDate === selectedDate)
+      .map((s) => ({
+        step: s,
+        resolutionTitle: resTitleById.get(s.resolutionId) ?? 'Resolution',
+      }));
+  }, [resolutionSteps, resolutions, selectedDate]);
+
+  const modalStepOptions = useMemo(() => {
+    if (!modalItem) return [];
+    const options: { id: string; label: string }[] = [];
+    for (const res of resolutions) {
+      if (!res.links.some((l) => l.activityId === modalItem.activity.id)) {
+        continue;
+      }
+      const tree = getRoadmapTree(res.resolution.id);
+      if (!tree) continue;
+      for (const s of tree.allSteps) {
+        options.push({
+          id: s.step.id,
+          label: s.step.targetLabel
+            ? `${s.step.targetLabel}: ${s.step.title}`
+            : s.step.title,
+        });
+      }
+    }
+    return options;
+  }, [getRoadmapTree, modalItem, resolutions]);
   const restDaysByDate = useMemo(
     () => new Map(restDays.map((r) => [r.restDate, r.dayType])),
     [restDays]
@@ -482,6 +519,58 @@ export default function CalendarScreen() {
         }}
         onRemove={removeRestDay}
       />
+
+      {dueRoadmapSteps.length > 0 ? (
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.xs }}>
+            <Target size={15} color={colors.accent} />
+            <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
+              Roadmap Deadlines ({dueRoadmapSteps.length})
+            </Text>
+          </View>
+          <View style={{ gap: spacing.xs }}>
+            {dueRoadmapSteps.map(({ step, resolutionTitle }) => (
+              <View
+                key={step.id}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  paddingVertical: 4,
+                  borderTopWidth: 1,
+                  borderTopColor: colors.borderSubtle,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      typography.caption,
+                      {
+                        color: step.isCompleted ? colors.textMuted : colors.textPrimary,
+                        textDecorationLine: step.isCompleted ? 'line-through' : 'none',
+                      },
+                    ]}
+                  >
+                    {step.title}
+                  </Text>
+                  <Text style={[typography.micro, { color: colors.textMuted }]}>
+                    {resolutionTitle}
+                    {step.targetLabel ? ` · ${step.targetLabel}` : ''}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    typography.micro,
+                    { color: step.isCompleted ? colors.success : colors.accent },
+                  ]}
+                >
+                  {step.isCompleted ? 'Done' : step.mode === 'numeric' ? `${step.targetValue} ${step.targetUnit}` : 'Due'}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </Card>
+      ) : null}
     </View>
   );
 
@@ -639,11 +728,13 @@ export default function CalendarScreen() {
         activity={modalItem?.activity ?? null}
         progress={modalProgress}
         logDate={selectedDate}
+        roadmapStepOptions={modalStepOptions}
         onClose={() => setModalItem(null)}
-        onSave={async (value, note) => {
+        onSave={async (value, note, roadmapStepId) => {
           if (!modalItem || isViewingFuture) return;
           await logProgress({
             activityId: modalItem.activity.id,
+            roadmapStepId,
             logDate: selectedDate,
             value,
             note,

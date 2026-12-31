@@ -22,6 +22,7 @@ interface UserSettingsRow {
   user_id: string;
   theme_mode: ThemeMode;
   accent_theme?: AccentTheme;
+  custom_accent_hex?: string | null;
   week_starts_on: number;
   daily_reminder_enabled: number;
   daily_reminder_time: string | null;
@@ -51,6 +52,7 @@ function mapUserSettingsRow(row: UserSettingsRow): UserSettings {
     userId: row.user_id,
     themeMode: row.theme_mode,
     accentTheme: row.accent_theme ?? 'ocean',
+    customAccentHex: row.custom_accent_hex ?? null,
     weekStartsOn: 1,
     dailyReminderEnabled: row.daily_reminder_enabled === 1,
     dailyReminderTime: row.daily_reminder_time,
@@ -88,7 +90,7 @@ export async function getUserSettings(
 async function patchUserSettings(
   db: SQLiteExecutor,
   userId: string,
-  patch: Partial<Pick<UserSettings, 'themeMode' | 'accentTheme'>>,
+  patch: Partial<Pick<UserSettings, 'themeMode' | 'accentTheme' | 'customAccentHex'>>,
   generateId: () => string
 ): Promise<UserSettings | null> {
   const current = await getUserSettings(db, userId);
@@ -109,10 +111,11 @@ async function patchUserSettings(
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `UPDATE user_settings
-       SET theme_mode = ?, accent_theme = ?, version = ?, updated_at = ?, sync_status = 'pending'
+       SET theme_mode = ?, accent_theme = ?, custom_accent_hex = ?, version = ?, updated_at = ?, sync_status = 'pending'
        WHERE id = ? AND user_id = ?`,
       updatedPayload.themeMode,
       updatedPayload.accentTheme,
+      updatedPayload.customAccentHex,
       nextVersion,
       now,
       current.id,
@@ -181,8 +184,13 @@ export async function getCustomAccentHex(
 export async function updateCustomAccentHex(
   db: SQLiteExecutor,
   userId: string,
-  hex: string | null
+  hex: string | null,
+  generateId?: () => string
 ): Promise<void> {
+  if (generateId) {
+    await patchUserSettings(db, userId, { customAccentHex: hex }, generateId);
+    return;
+  }
   await db.runAsync(
     `UPDATE user_settings SET custom_accent_hex = ?, updated_at = ? WHERE user_id = ?`,
     hex,

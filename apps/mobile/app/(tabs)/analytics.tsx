@@ -40,8 +40,31 @@ export default function AnalyticsScreen() {
     restDays,
     restDates,
     resolutions,
+    resolutionSteps,
     getProgressForActivity,
   } = useActivities();
+
+  const roadmapStats = useMemo(() => {
+    const completed = resolutionSteps.filter((s) => s.isCompleted);
+    const recent = [...completed]
+      .sort((a, b) => (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt))
+      .slice(0, 5);
+    const resTitleById = new Map(
+      resolutions.map((r) => [r.resolution.id, r.resolution.title])
+    );
+    return {
+      completedCount: completed.length,
+      totalCount: resolutionSteps.length,
+      pct:
+        resolutionSteps.length > 0
+          ? Math.round((completed.length / resolutionSteps.length) * 100)
+          : 0,
+      recent: recent.map((s) => ({
+        step: s,
+        resolutionTitle: resTitleById.get(s.resolutionId) ?? 'Goal',
+      })),
+    };
+  }, [resolutionSteps, resolutions]);
 
   const restDaysByDate = useMemo(
     () => new Map(restDays.map((r) => [r.restDate, r.dayType])),
@@ -428,6 +451,44 @@ export default function AnalyticsScreen() {
             {unlockedCount}/{milestones.length} unlocked
           </Text>
         </View>
+        {roadmapStats.totalCount > 0 ? (
+          <View
+            style={{
+              marginTop: spacing.sm,
+              padding: spacing.sm + 2,
+              borderRadius: radius.md,
+              backgroundColor: colors.surfaceSubtle,
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+              gap: 6,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
+                Roadmap Milestones Cleared
+              </Text>
+              <Text style={[typography.caption, { color: colors.accent, fontWeight: '700' }]}>
+                {roadmapStats.completedCount}/{roadmapStats.totalCount} ({roadmapStats.pct}%)
+              </Text>
+            </View>
+            <AnimatedProgressBar
+              percentage={roadmapStats.pct}
+              color={colors.accent}
+              trackColor={colors.surface}
+              height={5}
+            />
+            {roadmapStats.recent.map(({ step, resolutionTitle }) => (
+              <Text
+                key={step.id}
+                numberOfLines={1}
+                style={[typography.micro, { color: colors.textSecondary }]}
+              >
+                ✓ {step.title} · {resolutionTitle}
+                {step.completedAt ? ` (${step.completedAt.slice(0, 10)})` : ''}
+              </Text>
+            ))}
+          </View>
+        ) : null}
         <View style={styles.badgeGrid}>
           {milestones.map((badge) => {
             const pct = Math.round((badge.current / badge.target) * 100);

@@ -6,4 +6,5 @@ export * from './utils/analytics';
 export * from './utils/heatmap';
 export * from './utils/insights';
 export * from './utils/resolutions';
+export * from './utils/roadmap';
 export * from './utils/scheduling';

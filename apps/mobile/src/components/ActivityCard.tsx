@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   Timer,
+  Target,
   Trash2,
 } from 'lucide-react-native';
 import type { Activity, Category, PeriodProgress } from '@routinely/shared';
@@ -25,6 +26,7 @@ interface ActivityCardProps {
   activity: Activity;
   category: Category | null;
   progress: PeriodProgress;
+  focusLabel?: string | null;
   showPercentage?: boolean;
   showManagementActions?: boolean;
   onQuickToggleOrIncrement: () => void;
@@ -41,6 +43,7 @@ export function ActivityCard({
   activity,
   category,
   progress,
+  focusLabel,
   showPercentage = false,
   showManagementActions = false,
   onQuickToggleOrIncrement,
@@ -157,6 +160,22 @@ export function ActivityCard({
             >
               {activity.description}
             </Text>
+          ) : null}
+          {focusLabel ? (
+            <View
+              style={[
+                styles.focusPill,
+                { backgroundColor: colors.accentSoft },
+              ]}
+            >
+              <Target size={11} color={colors.accent} />
+              <Text
+                numberOfLines={1}
+                style={[typography.micro, { color: colors.accent, flexShrink: 1 }]}
+              >
+                {focusLabel}
+              </Text>
+            </View>
           ) : null}
         </View>
 
@@ -394,6 +413,16 @@ const styles = StyleSheet.create({
   dot: {
     width: 7,
     height: 7,
+    borderRadius: radius.full,
+  },
+  focusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    marginTop: 2,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
     borderRadius: radius.full,
   },
   checkButton: {

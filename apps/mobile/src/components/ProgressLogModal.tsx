@@ -17,13 +17,23 @@ import type { Activity, PeriodProgress } from '@routinely/shared';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { AnimatedProgressBar, ScalePressable } from './AnimatedPrimitives';
 
+export interface RoadmapStepOption {
+  id: string;
+  label: string;
+}
+
 interface ProgressLogModalProps {
   visible: boolean;
   activity: Activity | null;
   progress: PeriodProgress | null;
   logDate: string;
+  roadmapStepOptions?: RoadmapStepOption[];
   onClose: () => void;
-  onSave: (value: number, note: string | null) => Promise<void>;
+  onSave: (
+    value: number,
+    note: string | null,
+    roadmapStepId?: string | null
+  ) => Promise<void>;
 }
 
 export function ProgressLogModal({
@@ -31,12 +41,14 @@ export function ProgressLogModal({
   activity,
   progress,
   logDate,
+  roadmapStepOptions = [],
   onClose,
   onSave,
 }: ProgressLogModalProps) {
   const { colors } = useTheme();
   const [valueStr, setValueStr] = useState('0');
   const [note, setNote] = useState('');
+  const [roadmapStepId, setRoadmapStepId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const sheetScale = useSharedValue(0.94);
   const sheetTranslateY = useSharedValue(18);
@@ -46,6 +58,7 @@ export function ProgressLogModal({
     if (visible && progress) {
       setValueStr(String(progress.todayValue));
       setNote(progress.todayLog?.note ?? '');
+      setRoadmapStepId(progress.todayLog?.roadmapStepId ?? null);
       sheetOpacity.value = withTiming(1, { duration: 180 });
       sheetScale.value = withSpring(1, { damping: 18, stiffness: 260 });
       sheetTranslateY.value = withSpring(0, { damping: 20, stiffness: 240 });
@@ -86,7 +99,11 @@ export function ProgressLogModal({
     if (!Number.isFinite(parsed) || parsed < 0) return;
     setSaving(true);
     try {
-      await onSave(parsed, note.trim() ? note.trim() : null);
+      await onSave(
+        parsed,
+        note.trim() ? note.trim() : null,
+        roadmapStepOptions.length > 0 ? roadmapStepId : undefined
+      );
       onClose();
     } finally {
       setSaving(false);
@@ -227,6 +244,83 @@ export function ProgressLogModal({
               },
             ]}
           />
+
+          {roadmapStepOptions.length > 0 ? (
+            <View style={{ marginTop: spacing.md }}>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                Roadmap Week Assignment
+              </Text>
+              <View style={styles.quickRow}>
+                <ScalePressable
+                  scaleTo={0.94}
+                  onPress={() => setRoadmapStepId(null)}
+                  style={[
+                    styles.quickChip,
+                    {
+                      backgroundColor:
+                        roadmapStepId === null
+                          ? colors.accentSoft
+                          : colors.surfaceSubtle,
+                      borderColor:
+                        roadmapStepId === null
+                          ? colors.accent
+                          : colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.micro,
+                      {
+                        color:
+                          roadmapStepId === null
+                            ? colors.accent
+                            : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    Auto (active week)
+                  </Text>
+                </ScalePressable>
+                {roadmapStepOptions.slice(0, 6).map((opt) => {
+                  const active = roadmapStepId === opt.id;
+                  return (
+                    <ScalePressable
+                      key={opt.id}
+                      scaleTo={0.94}
+                      onPress={() => setRoadmapStepId(opt.id)}
+                      style={[
+                        styles.quickChip,
+                        {
+                          backgroundColor: active
+                            ? colors.accentSoft
+                            : colors.surfaceSubtle,
+                          borderColor: active
+                            ? colors.accent
+                            : colors.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          typography.micro,
+                          {
+                            color: active
+                              ? colors.accent
+                              : colors.textSecondary,
+                            maxWidth: 160,
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </ScalePressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
 
           <View style={styles.actions}>
             <ScalePressable

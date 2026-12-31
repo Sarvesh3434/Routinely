@@ -4,6 +4,8 @@ export const SYNC_ENTITY_ORDER = [
   'user_settings',
   'categories',
   'resolutions',
+  'resolution_phases',
+  'resolution_steps',
   'activities',
   'activity_schedules',
   'activity_target_history',
@@ -11,6 +13,7 @@ export const SYNC_ENTITY_ORDER = [
   'activity_logs',
   'activity_log_revisions',
   'notifications',
+  'scheduled_rest_days',
 ] as const;
 
 export const syncEntityTypeSchema = z.enum(SYNC_ENTITY_ORDER);

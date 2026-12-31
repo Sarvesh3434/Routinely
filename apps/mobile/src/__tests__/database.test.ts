@@ -46,10 +46,18 @@ import {
   updateResolution,
 } from '../database/resolutionRepository';
 import {
+  createResolutionPhase,
+  reorderResolutionPhases,
+  softDeleteResolutionPhase,
+  listResolutionPhases,
+} from '../database/resolutionPhaseRepository';
+import {
   createResolutionStep,
   deleteResolutionStep,
   listResolutionSteps,
+  reorderResolutionSteps,
   toggleResolutionStep,
+  updateResolutionStep,
 } from '../database/resolutionStepRepository';
 import {
   getCustomAccentHex,
@@ -525,6 +533,8 @@ test('sync outbox causal ordering, conflict resolution, and pulled dirty-row pro
         user_settings: [],
         categories: [],
         resolutions: [],
+        resolution_phases: [],
+        resolution_steps: [],
         activities: [
           {
             ...act.activity,
@@ -538,6 +548,7 @@ test('sync outbox causal ordering, conflict resolution, and pulled dirty-row pro
         activity_logs: [],
         activity_log_revisions: [],
         notifications: [],
+        scheduled_rest_days: [],
       },
       '2026-12-23T12:00:00Z'
     );
@@ -977,11 +988,130 @@ test('resolution roadmap mini-tasks create, order, toggle completion, and delete
     assert.equal(afterUncheck[0].isCompleted, false);
     assert.equal(afterUncheck[0].completedAt, null);
 
-    // Delete second step
-    await deleteResolutionStep(executor, userId, s2.id);
+    // Delete second step (soft delete + unlink logs)
+    await deleteResolutionStep(executor, userId, s2.id, nextId);
     const remaining = await listResolutionSteps(executor, userId);
     assert.equal(remaining.length, 1);
     assert.equal(remaining[0].id, s1.id);
+  } finally {
+    close();
+  }
+});
+
+test('resolution phases, step editing, reordering, log reassignment, and safe deletion sync cleanly', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    const res = await createResolution(
+      executor,
+      userId,
+      { title: 'Learn Java', targetValue: 100, targetUnit: '%', currentValue: 0 },
+      nextId
+    );
+    const act = await createActivity(
+      executor,
+      userId,
+      {
+        title: 'Study Java',
+        frequency: 'daily',
+        trackingType: 'duration',
+        targetValue: 1,
+        targetUnit: 'hrs',
+        startDate: '2026-12-01',
+      },
+      nextId
+    );
+
+    const p1 = await createResolutionPhase(
+      executor,
+      userId,
+      { resolutionId: res.resolution.id, title: 'Foundations', targetLabel: 'Month 1' },
+      nextId
+    );
+    const p2 = await createResolutionPhase(
+      executor,
+      userId,
+      { resolutionId: res.resolution.id, title: 'OOP', targetLabel: 'Month 2' },
+      nextId
+    );
+
+    const s1 = await createResolutionStep(
+      executor,
+      userId,
+      {
+        resolutionId: res.resolution.id,
+        phaseId: p1.id,
+        title: 'Variables',
+        mode: 'numeric',
+        targetValue: 5,
+        targetUnit: 'hrs',
+      },
+      nextId
+    );
+    const s2 = await createResolutionStep(
+      executor,
+      userId,
+      {
+        resolutionId: res.resolution.id,
+        phaseId: p1.id,
+        title: 'Loops',
+        mode: 'numeric',
+        targetValue: 4,
+        targetUnit: 'hrs',
+      },
+      nextId
+    );
+
+    // Edit step target & move to phase 2
+    const edited = await updateResolutionStep(
+      executor,
+      userId,
+      s2.id,
+      { targetValue: 6, phaseId: p2.id, notes: 'Practice nested loops' },
+      nextId
+    );
+    assert.equal(edited?.targetValue, 6);
+    assert.equal(edited?.phaseId, p2.id);
+    assert.equal(edited?.notes, 'Practice nested loops');
+
+    // Reorder phases
+    await reorderResolutionPhases(executor, userId, [p2.id, p1.id], nextId);
+    const orderedPhases = await listResolutionPhases(executor, userId);
+    assert.equal(orderedPhases[0].id, p2.id);
+
+    // Reorder steps
+    await reorderResolutionSteps(executor, userId, [s2.id, s1.id], nextId);
+
+    // Pin daily log to s1, then soft delete s1 -> log must survive with roadmapStepId = null
+    const log = await recordActivityProgress(
+      executor,
+      userId,
+      { activityId: act.activity.id, roadmapStepId: s1.id, logDate: '2026-12-20', value: 2 },
+      nextId
+    );
+    assert.equal(log.roadmapStepId, s1.id);
+
+    await deleteResolutionStep(executor, userId, s1.id, nextId);
+    const logsAfter = await listLogsInRange(executor, userId, '2026-12-20', '2026-12-20');
+    assert.equal(logsAfter.length, 1);
+    assert.equal(logsAfter[0].value, 2);
+    assert.equal(logsAfter[0].roadmapStepId, null);
+
+    // Soft-deleting p2 safely unlinks s2 instead of losing it
+    await softDeleteResolutionPhase(executor, userId, p2.id, nextId);
+    const survivingSteps = await listResolutionSteps(executor, userId);
+    assert.equal(survivingSteps.length, 1);
+    assert.equal(survivingSteps[0].id, s2.id);
+    assert.equal(survivingSteps[0].phaseId, null);
+
+    // Verify sync queue captured phases and steps
+    const pendingOps = await listPendingSyncOperations(executor, userId);
+    assert.ok(pendingOps.some((o) => o.entityType === 'resolution_phases'));
+    assert.ok(pendingOps.some((o) => o.entityType === 'resolution_steps'));
   } finally {
     close();
   }

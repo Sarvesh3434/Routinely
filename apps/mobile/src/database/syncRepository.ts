@@ -292,12 +292,13 @@ async function upsertPulledRecord(
     case 'user_settings':
       await db.runAsync(
         `INSERT INTO user_settings (
-          id, user_id, theme_mode, accent_theme, week_starts_on, daily_reminder_enabled,
+          id, user_id, theme_mode, accent_theme, custom_accent_hex, week_starts_on, daily_reminder_enabled,
           daily_reminder_time, timezone, version, created_at, updated_at, deleted_at, sync_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
         ON CONFLICT(user_id) DO UPDATE SET
           theme_mode = excluded.theme_mode,
           accent_theme = excluded.accent_theme,
+          custom_accent_hex = excluded.custom_accent_hex,
           week_starts_on = excluded.week_starts_on,
           daily_reminder_enabled = excluded.daily_reminder_enabled,
           daily_reminder_time = excluded.daily_reminder_time,
@@ -310,6 +311,7 @@ async function upsertPulledRecord(
         userId,
         String(r.themeMode ?? 'system'),
         String(r.accentTheme ?? 'ocean'),
+        typeof r.customAccentHex === 'string' ? r.customAccentHex : null,
         Number(r.weekStartsOn ?? 1),
         r.dailyReminderEnabled ? 1 : 0,
         typeof r.dailyReminderTime === 'string' ? r.dailyReminderTime : null,
@@ -458,10 +460,11 @@ async function upsertPulledRecord(
     case 'activity_logs':
       await db.runAsync(
         `INSERT INTO activity_logs (
-          id, user_id, activity_id, log_date, value, target_value_snapshot,
+          id, user_id, activity_id, roadmap_step_id, log_date, value, target_value_snapshot,
           target_unit_snapshot, is_completed, note, version, created_at, updated_at, deleted_at, sync_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
         ON CONFLICT(id) DO UPDATE SET
+          roadmap_step_id = excluded.roadmap_step_id,
           value = excluded.value,
           is_completed = excluded.is_completed,
           note = excluded.note,
@@ -472,6 +475,7 @@ async function upsertPulledRecord(
         id,
         userId,
         String(r.activityId),
+        typeof r.roadmapStepId === 'string' ? r.roadmapStepId : null,
         String(r.logDate),
         Number(r.value ?? 0),
         Number(r.targetValueSnapshot ?? 1),
@@ -533,6 +537,110 @@ async function upsertPulledRecord(
         String(r.targetUnit ?? '%'),
         Number(r.currentValue ?? 0),
         String(r.status ?? 'active'),
+        version,
+        createdAt,
+        updatedAt,
+        deletedAt
+      );
+      break;
+
+    case 'resolution_phases':
+      await db.runAsync(
+        `INSERT INTO resolution_phases (
+          id, user_id, resolution_id, title, target_label, start_date, due_date,
+          sort_order, version, created_at, updated_at, deleted_at, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
+        ON CONFLICT(id) DO UPDATE SET
+          title = excluded.title,
+          target_label = excluded.target_label,
+          start_date = excluded.start_date,
+          due_date = excluded.due_date,
+          sort_order = excluded.sort_order,
+          version = excluded.version,
+          updated_at = excluded.updated_at,
+          deleted_at = excluded.deleted_at,
+          sync_status = 'synced'`,
+        id,
+        userId,
+        String(r.resolutionId),
+        String(r.title ?? 'Phase'),
+        typeof r.targetLabel === 'string' ? r.targetLabel : null,
+        typeof r.startDate === 'string' ? r.startDate : null,
+        typeof r.dueDate === 'string' ? r.dueDate : null,
+        Number(r.sortOrder ?? 0),
+        version,
+        createdAt,
+        updatedAt,
+        deletedAt
+      );
+      break;
+
+    case 'resolution_steps':
+      await db.runAsync(
+        `INSERT INTO resolution_steps (
+          id, user_id, resolution_id, phase_id, title, target_label,
+          mode, target_value, target_unit, start_date, due_date, notes, resource_url,
+          is_completed, completed_at, sort_order, version, created_at, updated_at, deleted_at, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
+        ON CONFLICT(id) DO UPDATE SET
+          phase_id = excluded.phase_id,
+          title = excluded.title,
+          target_label = excluded.target_label,
+          mode = excluded.mode,
+          target_value = excluded.target_value,
+          target_unit = excluded.target_unit,
+          start_date = excluded.start_date,
+          due_date = excluded.due_date,
+          notes = excluded.notes,
+          resource_url = excluded.resource_url,
+          is_completed = excluded.is_completed,
+          completed_at = excluded.completed_at,
+          sort_order = excluded.sort_order,
+          version = excluded.version,
+          updated_at = excluded.updated_at,
+          deleted_at = excluded.deleted_at,
+          sync_status = 'synced'`,
+        id,
+        userId,
+        String(r.resolutionId),
+        typeof r.phaseId === 'string' ? r.phaseId : null,
+        String(r.title ?? 'Step'),
+        typeof r.targetLabel === 'string' ? r.targetLabel : null,
+        r.mode === 'checkbox' ? 'checkbox' : 'numeric',
+        Number(r.targetValue ?? 1),
+        String(r.targetUnit ?? 'hrs'),
+        typeof r.startDate === 'string' ? r.startDate : null,
+        typeof r.dueDate === 'string' ? r.dueDate : null,
+        typeof r.notes === 'string' ? r.notes : null,
+        typeof r.resourceUrl === 'string' ? r.resourceUrl : null,
+        r.isCompleted ? 1 : 0,
+        typeof r.completedAt === 'string' ? r.completedAt : null,
+        Number(r.sortOrder ?? 0),
+        version,
+        createdAt,
+        updatedAt,
+        deletedAt
+      );
+      break;
+
+    case 'scheduled_rest_days':
+      await db.runAsync(
+        `INSERT INTO scheduled_rest_days (
+          id, user_id, rest_date, day_type, note,
+          version, created_at, updated_at, deleted_at, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
+        ON CONFLICT(user_id, rest_date) DO UPDATE SET
+          day_type = excluded.day_type,
+          note = excluded.note,
+          version = excluded.version,
+          updated_at = excluded.updated_at,
+          deleted_at = excluded.deleted_at,
+          sync_status = 'synced'`,
+        id,
+        userId,
+        String(r.restDate),
+        r.dayType === 'cheat' ? 'cheat' : 'rest',
+        typeof r.note === 'string' ? r.note : null,
         version,
         createdAt,
         updatedAt,

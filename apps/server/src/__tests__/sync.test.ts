@@ -370,6 +370,90 @@ test('sync endpoints handle idempotent push, conflict detection, tombstones, and
     };
     assert.equal(pullABody.changes.activities.length, 1);
     assert.ok(pullABody.changes.activities[0].deletedAt);
+
+    // 6. Goal tree (phases + steps) and scheduled_rest_days sync with user isolation
+    const resId = crypto.randomUUID();
+    const phaseId = crypto.randomUUID();
+    const stepId = crypto.randomUUID();
+    const restId = crypto.randomUUID();
+    const pushRoadmap = await fetch(`${baseUrl}/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userA.accessToken}`,
+      },
+      body: JSON.stringify({
+        operations: [
+          {
+            id: crypto.randomUUID(),
+            entityType: 'resolutions',
+            entityId: resId,
+            action: 'create',
+            payload: { title: 'Learn Java', targetValue: 100, targetUnit: '%', version: 1 },
+            idempotencyKey: crypto.randomUUID(),
+            createdAt: new Date().toISOString(),
+          },
+          {
+            id: crypto.randomUUID(),
+            entityType: 'resolution_phases',
+            entityId: phaseId,
+            action: 'create',
+            payload: { resolutionId: resId, title: 'Foundations', sortOrder: 0, version: 1 },
+            idempotencyKey: crypto.randomUUID(),
+            createdAt: new Date().toISOString(),
+          },
+          {
+            id: crypto.randomUUID(),
+            entityType: 'resolution_steps',
+            entityId: stepId,
+            action: 'create',
+            payload: {
+              resolutionId: resId,
+              phaseId,
+              title: 'Variables',
+              mode: 'numeric',
+              targetValue: 5,
+              targetUnit: 'hrs',
+              version: 1,
+            },
+            idempotencyKey: crypto.randomUUID(),
+            createdAt: new Date().toISOString(),
+          },
+          {
+            id: crypto.randomUUID(),
+            entityType: 'scheduled_rest_days',
+            entityId: restId,
+            action: 'create',
+            payload: { restDate: '2027-01-03', dayType: 'rest', note: 'Recovery', version: 1 },
+            idempotencyKey: crypto.randomUUID(),
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      }),
+    });
+    assert.equal(pushRoadmap.status, 200);
+    const roadmapBody = (await pushRoadmap.json()) as { results: SyncPushResultItem[] };
+    assert.ok(roadmapBody.results.every((r) => r.status === 'applied'));
+
+    const pullA2 = await fetch(`${baseUrl}/sync/pull`, {
+      headers: { Authorization: `Bearer ${userA.accessToken}` },
+    });
+    const pullA2Body = (await pullA2.json()) as {
+      changes: Record<SyncEntityType, unknown[]>;
+    };
+    assert.equal(pullA2Body.changes.resolution_phases.length, 1);
+    assert.equal(pullA2Body.changes.resolution_steps.length, 1);
+    assert.equal(pullA2Body.changes.scheduled_rest_days.length, 1);
+
+    const pullB2 = await fetch(`${baseUrl}/sync/pull`, {
+      headers: { Authorization: `Bearer ${userB.accessToken}` },
+    });
+    const pullB2Body = (await pullB2.json()) as {
+      changes: Record<SyncEntityType, unknown[]>;
+    };
+    assert.equal(pullB2Body.changes.resolution_phases.length, 0);
+    assert.equal(pullB2Body.changes.resolution_steps.length, 0);
+    assert.equal(pullB2Body.changes.scheduled_rest_days.length, 0);
   } finally {
     server.close();
   }

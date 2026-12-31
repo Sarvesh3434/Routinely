@@ -14,6 +14,7 @@ interface ActivityLogRow {
   id: string;
   user_id: string;
   activity_id: string;
+  roadmap_step_id?: string | null;
   log_date: string;
   value: number;
   target_value_snapshot: number;
@@ -48,6 +49,7 @@ function mapLogRow(row: ActivityLogRow): ActivityLog {
     id: row.id,
     userId: row.user_id,
     activityId: row.activity_id,
+    roadmapStepId: row.roadmap_step_id ?? null,
     logDate: row.log_date,
     value: row.value,
     targetValueSnapshot: row.target_value_snapshot,
@@ -200,6 +202,7 @@ export async function recordActivityProgress(
       id: generateId(),
       userId,
       activityId: input.activityId,
+      roadmapStepId: input.roadmapStepId ?? null,
       logDate: input.logDate,
       value: normalizedValue,
       targetValueSnapshot: targetSnapshot,
@@ -216,13 +219,14 @@ export async function recordActivityProgress(
     await db.withTransactionAsync(async () => {
       await db.runAsync(
         `INSERT INTO activity_logs (
-          id, user_id, activity_id, log_date, value,
+          id, user_id, activity_id, roadmap_step_id, log_date, value,
           target_value_snapshot, target_unit_snapshot, is_completed, note,
           is_explicit, version, created_at, updated_at, deleted_at, sync_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 'pending')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 'pending')`,
         newLog.id,
         userId,
         newLog.activityId,
+        newLog.roadmapStepId ?? null,
         newLog.logDate,
         newLog.value,
         newLog.targetValueSnapshot,
@@ -249,8 +253,13 @@ export async function recordActivityProgress(
   }
 
   const nextVersion = existingRow.version + 1;
+  const nextRoadmapStepId =
+    input.roadmapStepId !== undefined
+      ? input.roadmapStepId
+      : (existingRow.roadmap_step_id ?? null);
   const updatedLog: ActivityLog = {
     ...mapLogRow(existingRow),
+    roadmapStepId: nextRoadmapStepId,
     value: normalizedValue,
     isCompleted,
     note: input.note !== undefined ? input.note : existingRow.note,
@@ -278,8 +287,9 @@ export async function recordActivityProgress(
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `UPDATE activity_logs
-       SET value = ?, is_completed = ?, note = ?, is_explicit = ?, version = ?, updated_at = ?, sync_status = 'pending'
+       SET roadmap_step_id = ?, value = ?, is_completed = ?, note = ?, is_explicit = ?, version = ?, updated_at = ?, sync_status = 'pending'
        WHERE id = ? AND user_id = ?`,
+      updatedLog.roadmapStepId ?? null,
       updatedLog.value,
       updatedLog.isCompleted ? 1 : 0,
       updatedLog.note,

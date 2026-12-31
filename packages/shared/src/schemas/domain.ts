@@ -121,6 +121,7 @@ export type UpdateNotificationRuleInput = z.infer<
 
 export const recordProgressInputSchema = z.object({
   activityId: z.string().uuid(),
+  roadmapStepId: z.string().uuid().nullable().optional(),
   logDate: isoDateSchema,
   value: z.number().min(0, 'Progress value cannot be negative'),
   note: z.string().trim().max(300).nullable().optional(),

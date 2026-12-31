@@ -10,8 +10,11 @@ const USER_OWNED_TABLES = [
   'activity_logs',
   'activity_log_revisions',
   'resolutions',
+  'resolution_phases',
+  'resolution_steps',
   'resolution_activities',
   'notifications',
+  'scheduled_rest_days',
   'sync_metadata',
   'sync_operations',
 ] as const;
