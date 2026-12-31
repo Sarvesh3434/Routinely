@@ -41,7 +41,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "npx tsx --test src/__tests__/*.test.ts"
+    "test": "npx tsx --test src/__tests__/*.test.ts",
+    "eas-build-post-install": "npm --prefix ../.. run build --workspace=@routinely/shared"
   },
   "private": true
 }

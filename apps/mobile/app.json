@@ -39,6 +39,17 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "ddcb497a-7fbd-4bb4-b87a-d17c4edafbd0"
+      }
+    },
+    "owner": "sarvesh_7042"
   }
 }
