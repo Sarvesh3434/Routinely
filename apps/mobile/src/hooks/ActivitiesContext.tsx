@@ -23,6 +23,7 @@ import {
   type NotificationRule,
   type PeriodProgress,
   type ResolutionProgressSummary,
+  type ResolutionStep,
   type RestDayType,
   type ScheduledRestDay,
   type UpdateActivityInput,
@@ -34,6 +35,8 @@ import {
   createCategory,
   createNotificationRule,
   createResolution,
+  createResolutionStep,
+  deleteResolutionStep,
   deleteScheduledRestDay,
   finalizeEndedDaysSnapshot,
   getDatabaseContext,
@@ -43,6 +46,7 @@ import {
   listLogRevisions,
   listLogsInRange,
   listNotificationRules,
+  listResolutionSteps,
   listResolutionsWithLinks,
   listScheduledRestDays,
   recordActivityProgress,
@@ -52,6 +56,7 @@ import {
   softDeleteActivity,
   softDeleteNotificationRule,
   softDeleteResolution,
+  toggleResolutionStep,
   updateActivity,
   updateNotificationRule,
   updateResolution,
@@ -79,6 +84,7 @@ interface ActivitiesContextValue {
   restDays: ScheduledRestDay[];
   restDates: Set<string>;
   resolutions: ResolutionWithLinks[];
+  resolutionSteps: ResolutionStep[];
   reminders: NotificationRule[];
   refreshAll: () => Promise<void>;
   addCategory: (input: CreateCategoryInput) => Promise<Category>;
@@ -113,6 +119,16 @@ interface ActivitiesContextValue {
     input: UpdateResolutionInput
   ) => Promise<ResolutionWithLinks | null>;
   removeResolution: (resolutionId: string) => Promise<void>;
+  addResolutionStep: (input: {
+    resolutionId: string;
+    title: string;
+    targetLabel?: string | null;
+  }) => Promise<ResolutionStep>;
+  setResolutionStepCompleted: (
+    stepId: string,
+    isCompleted: boolean
+  ) => Promise<void>;
+  removeResolutionStep: (stepId: string) => Promise<void>;
   addReminder: (input: CreateNotificationRuleInput) => Promise<NotificationRule>;
   editReminder: (
     ruleId: string,
@@ -150,6 +166,7 @@ export function ActivitiesProvider({
   const [draftLogIds, setDraftLogIds] = useState<Set<string>>(() => new Set());
   const [restDays, setRestDays] = useState<ScheduledRestDay[]>([]);
   const [resolutions, setResolutions] = useState<ResolutionWithLinks[]>([]);
+  const [resolutionSteps, setResolutionSteps] = useState<ResolutionStep[]>([]);
   const [reminders, setReminders] = useState<NotificationRule[]>([]);
 
   useEffect(() => {
@@ -170,6 +187,7 @@ export function ActivitiesProvider({
       loadedDraftIds,
       loadedRestDays,
       loadedResolutions,
+      loadedSteps,
       loadedReminders,
     ] = await Promise.all([
       listCategories(db, userId),
@@ -178,6 +196,7 @@ export function ActivitiesProvider({
       listDraftLogIds(db, userId),
       listScheduledRestDays(db, userId),
       listResolutionsWithLinks(db, userId),
+      listResolutionSteps(db, userId),
       listNotificationRules(db, userId),
     ]);
 
@@ -187,6 +206,7 @@ export function ActivitiesProvider({
     setDraftLogIds(loadedDraftIds);
     setRestDays(loadedRestDays);
     setResolutions(loadedResolutions);
+    setResolutionSteps(loadedSteps);
     setReminders(loadedReminders);
     setLoading(false);
   }, [ready, userId]);
@@ -404,6 +424,46 @@ export function ActivitiesProvider({
     [refreshAll, refreshBootstrap, userId]
   );
 
+  const addResolutionStep = useCallback(
+    async (input: {
+      resolutionId: string;
+      title: string;
+      targetLabel?: string | null;
+    }) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      const created = await createResolutionStep(
+        db,
+        userId,
+        input,
+        generateUuid
+      );
+      await refreshAll();
+      return created;
+    },
+    [refreshAll, userId]
+  );
+
+  const setResolutionStepCompleted = useCallback(
+    async (stepId: string, isCompleted: boolean) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      await toggleResolutionStep(db, userId, stepId, isCompleted);
+      await refreshAll();
+    },
+    [refreshAll, userId]
+  );
+
+  const removeResolutionStep = useCallback(
+    async (stepId: string) => {
+      if (!userId) throw new Error('Workspace not ready');
+      const { db } = await getDatabaseContext();
+      await deleteResolutionStep(db, userId, stepId);
+      await refreshAll();
+    },
+    [refreshAll, userId]
+  );
+
   const addReminder = useCallback(
     async (input: CreateNotificationRuleInput) => {
       if (!userId) throw new Error('Workspace not ready');
@@ -528,6 +588,7 @@ export function ActivitiesProvider({
       restDays,
       restDates,
       resolutions,
+      resolutionSteps,
       reminders,
       refreshAll,
       addCategory,
@@ -542,6 +603,9 @@ export function ActivitiesProvider({
       addResolution,
       editResolution,
       removeResolution,
+      addResolutionStep,
+      setResolutionStepCompleted,
+      removeResolutionStep,
       addReminder,
       editReminder,
       removeReminder,
@@ -560,6 +624,7 @@ export function ActivitiesProvider({
       restDays,
       restDates,
       resolutions,
+      resolutionSteps,
       reminders,
       refreshAll,
       addCategory,
@@ -574,6 +639,9 @@ export function ActivitiesProvider({
       addResolution,
       editResolution,
       removeResolution,
+      addResolutionStep,
+      setResolutionStepCompleted,
+      removeResolutionStep,
       addReminder,
       editReminder,
       removeReminder,

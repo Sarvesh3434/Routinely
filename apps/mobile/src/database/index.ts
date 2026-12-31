@@ -58,6 +58,12 @@ export {
   type ResolutionWithLinks,
 } from './resolutionRepository';
 export {
+  createResolutionStep,
+  deleteResolutionStep,
+  listResolutionSteps,
+  toggleResolutionStep,
+} from './resolutionStepRepository';
+export {
   deleteScheduledRestDay,
   listScheduledRestDays,
   upsertScheduledRestDay,

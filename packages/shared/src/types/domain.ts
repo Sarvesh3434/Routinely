@@ -143,6 +143,19 @@ export interface ResolutionActivity extends BaseSyncEntity {
   weight: number;
 }
 
+export interface ResolutionStep {
+  id: UUID;
+  userId: UUID;
+  resolutionId: UUID;
+  title: string;
+  targetLabel: string | null; // e.g. "Week 1" or "2027-01-10"
+  isCompleted: boolean;
+  completedAt: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface NotificationRule extends BaseSyncEntity {
   activityId: UUID | null;
   title: string;

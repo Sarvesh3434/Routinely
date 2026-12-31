@@ -61,6 +61,7 @@ export default function HomeScreen() {
     restDays,
     restDates,
     resolutions,
+    resolutionSteps,
     getScheduledForDate,
     getProgressForActivity,
     logProgress,
@@ -119,6 +120,36 @@ export default function HomeScreen() {
       }),
     [activities, logs, restDates, todayStr]
   );
+
+  const resolutionsSubtitle = useMemo(() => {
+    if (resolutions.length === 0) return 'Set milestones & link habits';
+    const stepsByResolution = new Map<string, typeof resolutionSteps>();
+    for (const step of resolutionSteps) {
+      const list = stepsByResolution.get(step.resolutionId) ?? [];
+      list.push(step);
+      stepsByResolution.set(step.resolutionId, list);
+    }
+
+    for (const item of resolutions) {
+      const steps = stepsByResolution.get(item.resolution.id) ?? [];
+      if (steps.length === 0) continue;
+      const done = steps.filter((s) => s.isCompleted).length;
+      const next = steps.find((s) => !s.isCompleted);
+      if (next) {
+        return `${item.resolution.title} · Next: ${next.title} (${done}/${steps.length} done)`;
+      }
+    }
+
+    const firstWithSteps = resolutions.find(
+      (item) => (stepsByResolution.get(item.resolution.id)?.length ?? 0) > 0
+    );
+    if (firstWithSteps) {
+      const steps = stepsByResolution.get(firstWithSteps.resolution.id) ?? [];
+      return `${firstWithSteps.resolution.title} · All ${steps.length}/${steps.length} mini-tasks done`;
+    }
+
+    return `${resolutions.length} active resolution${resolutions.length === 1 ? '' : 's'}`;
+  }, [resolutionSteps, resolutions]);
 
   const getDaySummary = useCallback(
     (dateStr: string): DaySummary =>
@@ -403,16 +434,15 @@ export default function HomeScreen() {
             <View style={styles.resolutionsRow}>
               <View style={styles.resolutionsLeft}>
                 <Target size={18} color={colors.accent} />
-                <View>
+                <View style={styles.resolutionsTextWrap}>
                   <Text style={[typography.titleSm, { color: colors.textPrimary }]}>
                     Resolutions & Long-Term Goals
                   </Text>
                   <Text
                     style={[typography.caption, { color: colors.textSecondary }]}
+                    numberOfLines={1}
                   >
-                    {resolutions.length === 0
-                      ? 'Set milestones & link habits'
-                      : `${resolutions.length} active resolution${resolutions.length === 1 ? '' : 's'}`}
+                    {resolutionsSubtitle}
                   </Text>
                 </View>
               </View>
@@ -673,6 +703,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+    flex: 1,
+  },
+  resolutionsTextWrap: {
     flex: 1,
   },
   quickAddBtn: {

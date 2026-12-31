@@ -307,4 +307,26 @@ export const MIGRATIONS: Migration[] = [
         ON scheduled_rest_days (user_id, rest_date);`,
     ],
   },
+  {
+    version: 7,
+    name: 'add_resolution_steps',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS resolution_steps (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT NOT NULL,
+        resolution_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        target_label TEXT,
+        is_completed INTEGER NOT NULL DEFAULT 0,
+        completed_at TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (resolution_id) REFERENCES resolutions(id) ON DELETE CASCADE
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_resolution_steps_resolution
+        ON resolution_steps (user_id, resolution_id, sort_order);`,
+    ],
+  },
 ];

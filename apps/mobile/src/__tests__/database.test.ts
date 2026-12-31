@@ -46,6 +46,12 @@ import {
   updateResolution,
 } from '../database/resolutionRepository';
 import {
+  createResolutionStep,
+  deleteResolutionStep,
+  listResolutionSteps,
+  toggleResolutionStep,
+} from '../database/resolutionStepRepository';
+import {
   getCustomAccentHex,
   getUserProfile,
   getUserSettings,
@@ -911,6 +917,71 @@ test('scheduled rest/cheat days and custom accent hex persist offline', async ()
     assert.equal(await getCustomAccentHex(executor, userId), '#06B6D4');
     await updateCustomAccentHex(executor, userId, null);
     assert.equal(await getCustomAccentHex(executor, userId), null);
+  } finally {
+    close();
+  }
+});
+
+test('resolution roadmap mini-tasks create, order, toggle completion, and delete offline', async () => {
+  const { executor, close } = createInMemoryExecutor();
+  const nextId = createDeterministicIdGenerator();
+
+  try {
+    await runMigrations(executor);
+    const userId = await bootstrapLocalWorkspace(executor, nextId);
+
+    const res = await createResolution(
+      executor,
+      userId,
+      {
+        title: 'Learn Java',
+        targetValue: 3,
+        targetUnit: 'topics',
+        currentValue: 0,
+      },
+      nextId
+    );
+
+    const s1 = await createResolutionStep(
+      executor,
+      userId,
+      { resolutionId: res.resolution.id, title: 'Variables', targetLabel: 'Week 1' },
+      nextId
+    );
+    const s2 = await createResolutionStep(
+      executor,
+      userId,
+      { resolutionId: res.resolution.id, title: 'Objects', targetLabel: 'Week 2' },
+      nextId
+    );
+
+    assert.equal(s1.sortOrder, 0);
+    assert.equal(s2.sortOrder, 1);
+    assert.equal(s1.isCompleted, false);
+    assert.equal(s1.completedAt, null);
+
+    // Toggle first step complete
+    await toggleResolutionStep(executor, userId, s1.id, true);
+
+    const listed = await listResolutionSteps(executor, userId);
+    assert.equal(listed.length, 2);
+    assert.equal(listed[0].title, 'Variables');
+    assert.equal(listed[0].isCompleted, true);
+    assert.ok(listed[0].completedAt);
+    assert.equal(listed[1].title, 'Objects');
+    assert.equal(listed[1].isCompleted, false);
+
+    // Toggle back to incomplete clears completedAt
+    await toggleResolutionStep(executor, userId, s1.id, false);
+    const afterUncheck = await listResolutionSteps(executor, userId);
+    assert.equal(afterUncheck[0].isCompleted, false);
+    assert.equal(afterUncheck[0].completedAt, null);
+
+    // Delete second step
+    await deleteResolutionStep(executor, userId, s2.id);
+    const remaining = await listResolutionSteps(executor, userId);
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].id, s1.id);
   } finally {
     close();
   }
