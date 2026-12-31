@@ -84,6 +84,7 @@ import {
   scheduleLocalReminder,
 } from '../services/notificationService';
 import { generateUuid } from '../utils/id';
+import { refreshTodayWidget } from '../widget/updateWidget';
 import { useAppBootstrap } from './AppBootstrapContext';
 import { useTodayDate } from './useTodayDate';
 
@@ -280,6 +281,7 @@ export function ActivitiesProvider({
     setResolutionSteps(loadedSteps);
     setReminders(loadedReminders);
     setLoading(false);
+    void refreshTodayWidget();
   }, [ready, userId]);
 
   useEffect(() => {

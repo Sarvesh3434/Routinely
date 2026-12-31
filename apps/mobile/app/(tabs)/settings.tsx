@@ -19,7 +19,13 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react-native';
-import type { AccentTheme, ThemeMode } from '@routinely/shared';
+import {
+  calculateStreaks,
+  computeOverallAnalytics,
+  toLocalDateString,
+  type AccentTheme,
+  type ThemeMode,
+} from '@routinely/shared';
 import { Card, ColorPalettePicker, ScreenContainer } from '../../src/components';
 import { getDatabaseContext } from '../../src/database';
 import { useActivities } from '../../src/hooks/ActivitiesContext';
@@ -38,6 +44,7 @@ import {
   buildLogsCsv,
   exportAndShareTextFile,
 } from '../../src/utils/exportData';
+import { exportAndSharePdfReport } from '../../src/utils/exportPdf';
 import { confirmAction, showNotice } from '../../src/utils/alerts';
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: typeof Sun }[] = [
@@ -59,8 +66,16 @@ export default function SettingsScreen() {
     saveDisplayName,
   } = useAppBootstrap();
   const { hasSessionTokens, signOut } = useAuth();
-  const { activities, categories, logs, resolutions, reminders, refreshAll } =
-    useActivities();
+  const {
+    activities,
+    categories,
+    logs,
+    restDates,
+    resolutions,
+    resolutionSteps,
+    reminders,
+    refreshAll,
+  } = useActivities();
   const { refresh: refreshBootstrap } = useAppBootstrap();
   const {
     isOnline,
@@ -94,12 +109,39 @@ export default function SettingsScreen() {
     showNotice('Saved', 'Display name updated locally.');
   };
 
-  const handleExport = async (format: 'json' | 'csv') => {
+  const handleExport = async (format: 'pdf' | 'json' | 'csv') => {
     if (!userId) return;
     setExporting(true);
     try {
-      const dateTag = new Date().toISOString().slice(0, 10);
-      if (format === 'json') {
+      const today = new Date();
+      const dateTag = toLocalDateString(today);
+      if (format === 'pdf') {
+        const analytics = computeOverallAnalytics({
+          items: activities,
+          logs,
+          categories,
+          todayStr: dateTag,
+          selectedYear: today.getFullYear(),
+        });
+        const streaks = calculateStreaks({
+          items: activities,
+          logs,
+          todayStr: dateTag,
+          restDates,
+        });
+        await exportAndSharePdfReport({
+          displayName: profile?.displayName ?? 'Routinely User',
+          generatedDate: dateTag,
+          currentStreak: streaks.currentStreak,
+          longestStreak: streaks.longestStreak,
+          totalCompleted: analytics.totalCompleted,
+          overallCompletionPct: analytics.overallCompletionPct,
+          activities: activities.map((a) => a.activity),
+          resolutions: resolutions.map((r) => r.resolution),
+          resolutionSteps,
+          logs,
+        });
+      } else if (format === 'json') {
         const content = buildExportJson({
           userId,
           categories,
@@ -535,8 +577,23 @@ export default function SettingsScreen() {
             { color: colors.textSecondary, marginTop: spacing.xs },
           ]}
         >
-          Export your activities, logs, and resolutions anytime without internet.
+          Export a formatted PDF report (easy to view/share on mobile without Excel), or backup raw JSON/CSV offline.
         </Text>
+        <Pressable
+          disabled={exporting}
+          onPress={() => void handleExport('pdf')}
+          style={[
+            styles.primaryBtn,
+            {
+              backgroundColor: colors.accent,
+              opacity: exporting ? 0.65 : 1,
+            },
+          ]}
+        >
+          <Text style={[typography.bodyMedium, { color: colors.accentText }]}>
+            {exporting ? 'Preparing Report...' : 'Export PDF Report'}
+          </Text>
+        </Pressable>
         <View style={styles.exportRow}>
           <Pressable
             disabled={exporting}
