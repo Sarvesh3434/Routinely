@@ -14,6 +14,7 @@ COPY packages/shared ./packages/shared
 COPY apps/server ./apps/server
 
 RUN npx prisma generate --schema=prisma/schema.prisma
+RUN npm run build --workspace=@routinely/shared
 RUN npm run build --workspace=@routinely/server
 
 FROM node:22-alpine AS runner

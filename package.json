@@ -14,6 +14,7 @@
     "mobile:ios": "npm run ios --workspace=@routinely/mobile",
     "server": "npm run dev --workspace=@routinely/server",
     "server:build": "npm run build --workspace=@routinely/server",
+    "build": "npm run build --workspace=@routinely/shared && npm run build --workspace=@routinely/server",
     "prisma:generate": "npx prisma generate --schema=prisma/schema.prisma",
     "prisma:migrate": "npx prisma migrate dev --schema=prisma/schema.prisma",
     "typecheck": "npm run typecheck --workspace=@routinely/shared && npm run typecheck --workspace=@routinely/mobile && npm run typecheck --workspace=@routinely/server",
@@ -21,5 +22,9 @@
   },
   "devDependencies": {
     "tsx": "^4.23.16"
+  },
+  "dependencies": {
+    "@neon/config": "^1.20.2",
+    "@neon/env": "^2.2.3"
   }
 }
